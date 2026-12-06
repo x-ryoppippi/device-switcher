@@ -9,6 +9,7 @@
 - [Settings](#settings)
 - [Activity alerts](#activity-alerts)
 - [AirPods Stereo HFP](#airpods-stereo-hfp)
+- [Upgrading from Device Switcher](#upgrading-from-device-switcher)
 - [Credits](#credits)
 
 ## The picker
@@ -93,6 +94,14 @@ Expand **Settings** below the device lists.
 Set compatible AirPods as your output to see the experimental **Stereo HFP** toggle under that row. Enable the toggle and let playback pause before starting a call. The app lets the call app open the microphone.
 
 The feature is off by default and uses the private Bluetooth audio selector documented by [Airband](https://github.com/kaedendev/airband). Availability depends on the model, firmware and macOS Bluetooth state.
+
+## Upgrading from Device Switcher
+
+Patchbay was previously called Device Switcher. It is a separate app to macOS, so set it up once:
+
+1. Quit Device Switcher. If you installed it with Homebrew, `brew upgrade` replaces `device-switcher@nightly` with `patchbay@nightly`. Otherwise, move Device Switcher from Applications to the Bin. Two copies running at once each add a menu bar item and both react to the hardware keys.
+2. Open Patchbay. On first launch, it copies your device priorities and remembered display audio levels from Device Switcher. The originals stay in place, so an older version still finds them. If a copy fails, Patchbay tries again at the next launch without replacing anything you have changed since.
+3. If you use **Hardware keys control the display**, choose **Allow in System Settings** and grant Accessibility access to Patchbay. You can remove Device Switcher from **Privacy & Security → Accessibility**.
 
 ## Credits
 
