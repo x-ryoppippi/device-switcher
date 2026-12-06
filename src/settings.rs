@@ -73,7 +73,7 @@ fn migrate(legacy: &Path, current: &Path) -> io::Result<()> {
     if file_type(&migration)?.is_some() {
         return Ok(());
     }
-    if !file_type(legacy)?.is_some_and(|kind| kind.is_dir()) {
+    if !fs::metadata(legacy).is_ok_and(|metadata| metadata.is_dir()) {
         return Ok(());
     }
     fs::create_dir_all(current)?;
@@ -265,6 +265,22 @@ mod tests {
             b"old levels"
         );
         assert!(managed.path().join(MIGRATION).is_dir());
+    }
+
+    #[test]
+    fn migration_follows_a_symlinked_legacy_settings_directory() {
+        let support = tempfile::tempdir().unwrap();
+        let managed = tempfile::tempdir().unwrap();
+        let legacy = previous_install(managed.path());
+        std::os::unix::fs::symlink(&legacy, support.path().join(LEGACY)).unwrap();
+
+        let current = prepare(support.path()).directory;
+
+        assert_eq!(
+            fs::read(current.join(PRIORITIES)).unwrap(),
+            b"old priorities"
+        );
+        assert!(current.join(MIGRATION).is_dir());
     }
 
     #[test]
