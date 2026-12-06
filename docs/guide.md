@@ -99,8 +99,15 @@ The feature is off by default and uses the private Bluetooth audio selector docu
 
 Patchbay was previously called Device Switcher. It is a separate app to macOS, so set it up once:
 
-1. Quit Device Switcher. If you installed it with Homebrew, `brew upgrade` replaces `device-switcher@nightly` with `patchbay@nightly`. Otherwise, move Device Switcher from Applications to the Bin. Two copies running at once each add a menu bar item and both react to the hardware keys.
-2. Open Patchbay. On first launch, it copies your device priorities and remembered display audio levels from Device Switcher. The originals stay in place, so an older version still finds them. If a copy fails, Patchbay tries again at the next launch without replacing anything you have changed since.
+1. Quit Device Switcher and remove it. Two copies running at once each add a menu bar item and both react to the hardware keys. If you installed it with Homebrew, switch casks:
+
+   ```sh
+   brew uninstall --cask device-switcher@nightly
+   brew install --cask x-ryoppippi/tap/patchbay@nightly
+   ```
+
+   Otherwise, move Device Switcher from Applications to the Bin.
+2. Open Patchbay. On first launch, it copies your device priorities and remembered display audio levels from Device Switcher. The originals stay in place, so an older version still finds them. If your priorities cannot be copied, Patchbay shows the error and saves nothing until you change a setting, then tries again at the next launch.
 3. If you use **Hardware keys control the display**, choose **Allow in System Settings** and grant Accessibility access to Patchbay. You can remove Device Switcher from **Privacy & Security → Accessibility**.
 
 ## Credits
