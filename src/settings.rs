@@ -45,7 +45,7 @@ fn prepare(support: &Path) -> Settings {
         .err()
         .filter(|error| {
             eprintln!("Could not migrate Patchbay settings: {error}");
-            !current.join(PRIORITIES).is_file()
+            support.join(LEGACY).join(PRIORITIES).exists() && !current.join(PRIORITIES).exists()
         });
     Settings {
         directory: current,
