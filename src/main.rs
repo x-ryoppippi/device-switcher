@@ -181,9 +181,9 @@ fn main() {
             std::process::exit(1);
         }
     }
-    let settings = settings::directory();
-    if let Ok(directory) = &settings {
-        patchbay_display::load_audio_levels(directory.join(settings::DDC_AUDIO));
+    let settings = settings::locate();
+    if let Ok(settings) = &settings {
+        patchbay_display::load_audio_levels(settings.directory.join(settings::DDC_AUDIO));
     }
     let alerts = Arc::new(AtomicU8::new(0));
     let services = Arc::new(platform::Services::default());
@@ -193,8 +193,10 @@ fn main() {
         let alerts = alerts.clone();
         let services = services.clone();
         move || {
-            let (file, priorities) =
-                priorities::PriorityFile::load(settings.map(|dir| dir.join(settings::PRIORITIES)));
+            let (file, priorities) = match settings {
+                Ok(settings) => settings.load_priorities(),
+                Err(error) => priorities::PriorityFile::load(Err(error)),
+            };
             let mut platform = platform::MacPlatform::new(handle, popup, services, alerts, file);
             let model = Model::live(priorities, &mut platform);
             configure(Root::new(model, Box::new(platform)))
