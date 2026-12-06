@@ -38,31 +38,23 @@ fn migrate(legacy: &Path, current: &Path) -> io::Result<()> {
         return Err(io::Error::other("settings path is not a directory"));
     }
     let migration = current.join(MIGRATION);
-    let marker = file_type(&migration)?;
-    if marker.is_some_and(|kind| !kind.is_dir()) {
-        return Err(io::Error::other("migration path is not a directory"));
+    if file_type(&migration)?.is_some() {
+        return Ok(());
     }
-    if marker.is_none() {
-        if !file_type(legacy)?.is_some_and(|kind| kind.is_dir()) {
-            return Ok(());
-        }
-        fs::create_dir_all(current)?;
+    if !file_type(legacy)?.is_some_and(|kind| kind.is_dir()) {
+        return Ok(());
     }
+    fs::create_dir_all(current)?;
 
     let mut complete = true;
     for name in [PRIORITIES, DDC_AUDIO] {
-        let result = if marker.is_some() {
-            finish_staged(&migration.join(name), &current.join(name))
-        } else {
-            copy_missing(legacy, current, name)
-        };
-        if let Err(error) = result {
+        if let Err(error) = copy_missing(legacy, current, name) {
             eprintln!("Could not migrate {name}: {error}");
             complete = false;
         }
     }
-    if complete && marker.is_none() {
-        fs::create_dir_all(migration)?;
+    if complete {
+        fs::create_dir(migration)?;
     }
     Ok(())
 }
@@ -79,15 +71,6 @@ fn copy_missing(legacy: &Path, current: &Path, name: &str) -> io::Result<()> {
     let mut copy = tempfile::NamedTempFile::new_in(current)?;
     io::copy(&mut fs::File::open(source)?, copy.as_file_mut())?;
     publish(copy.path(), &target)
-}
-
-// Older versions left unpublished copies inside the marker after an interrupted launch.
-fn finish_staged(staged: &Path, target: &Path) -> io::Result<()> {
-    if file_type(staged)?.is_some() {
-        publish(staged, target)?;
-        fs::remove_file(staged)?;
-    }
-    Ok(())
 }
 
 fn publish(copy: &Path, target: &Path) -> io::Result<()> {
@@ -197,21 +180,6 @@ mod tests {
             fs::read(current.join(PRIORITIES)).unwrap(),
             b"old priorities"
         );
-    }
-
-    #[test]
-    fn interrupted_migration_finishes_without_replacing_settings() {
-        let support = tempfile::tempdir().unwrap();
-        previous_install(support.path());
-        let current = support.path().join("Patchbay");
-        fs::create_dir_all(current.join(MIGRATION)).unwrap();
-        fs::write(current.join(MIGRATION).join(PRIORITIES), b"old priorities").unwrap();
-        fs::write(current.join(MIGRATION).join(DDC_AUDIO), b"old levels").unwrap();
-        fs::write(current.join(PRIORITIES), b"current").unwrap();
-        prepare(support.path());
-        assert_eq!(fs::read(current.join(PRIORITIES)).unwrap(), b"current");
-        assert_eq!(fs::read(current.join(DDC_AUDIO)).unwrap(), b"old levels");
-        assert_eq!(fs::read_dir(current.join(MIGRATION)).unwrap().count(), 0);
     }
 
     #[test]
