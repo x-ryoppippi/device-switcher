@@ -43,38 +43,58 @@ fn migrate(legacy: &Path, current: &Path) -> io::Result<()> {
         return Err(io::Error::other("migration path is not a directory"));
     }
     if marker.is_none() {
-        for name in [PRIORITIES, DDC_AUDIO] {
-            if file_type(&current.join(name))?.is_some() {
-                return Ok(());
-            }
-        }
         if !file_type(legacy)?.is_some_and(|kind| kind.is_dir()) {
             return Ok(());
         }
         fs::create_dir_all(current)?;
-        let staging = tempfile::tempdir_in(current)?;
-        for name in [PRIORITIES, DDC_AUDIO] {
-            let source = legacy.join(name);
-            if file_type(&source)?.is_some_and(|kind| kind.is_file()) {
-                fs::copy(source, staging.path().join(name))?;
-            }
-        }
-        fs::rename(staging.path(), &migration)?;
     }
 
-    // Publish complete copies without overwriting settings, even after an interrupted launch.
-    // The empty migration directory records completion if the user later deletes both files.
+    let mut complete = true;
     for name in [PRIORITIES, DDC_AUDIO] {
-        let staged = migration.join(name);
-        match fs::hard_link(&staged, current.join(name)) {
-            Ok(()) => {}
-            Err(error) if error.kind() == ErrorKind::NotFound => continue,
-            Err(error) if error.kind() == ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
+        let result = if marker.is_some() {
+            finish_staged(&migration.join(name), &current.join(name))
+        } else {
+            copy_missing(legacy, current, name)
+        };
+        if let Err(error) = result {
+            eprintln!("Could not migrate {name}: {error}");
+            complete = false;
         }
+    }
+    if complete && marker.is_none() {
+        fs::create_dir_all(migration)?;
+    }
+    Ok(())
+}
+
+fn copy_missing(legacy: &Path, current: &Path, name: &str) -> io::Result<()> {
+    let source = legacy.join(name);
+    let target = current.join(name);
+    if file_type(&target)?.is_some() || file_type(&source)?.is_none() {
+        return Ok(());
+    }
+    if !fs::metadata(&source)?.is_file() {
+        return Err(io::Error::other("legacy setting is not a regular file"));
+    }
+    let mut copy = tempfile::NamedTempFile::new_in(current)?;
+    io::copy(&mut fs::File::open(source)?, copy.as_file_mut())?;
+    publish(copy.path(), &target)
+}
+
+// Older versions left unpublished copies inside the marker after an interrupted launch.
+fn finish_staged(staged: &Path, target: &Path) -> io::Result<()> {
+    if file_type(staged)?.is_some() {
+        publish(staged, target)?;
         fs::remove_file(staged)?;
     }
     Ok(())
+}
+
+fn publish(copy: &Path, target: &Path) -> io::Result<()> {
+    match fs::hard_link(copy, target) {
+        Err(error) if error.kind() == ErrorKind::AlreadyExists => Ok(()),
+        result => result,
+    }
 }
 
 #[cfg(test)]
@@ -118,17 +138,65 @@ mod tests {
     }
 
     #[test]
-    fn either_existing_setting_prevents_a_fresh_migration() {
-        for existing in [PRIORITIES, DDC_AUDIO] {
+    fn existing_target_is_preserved_while_missing_settings_migrate() {
+        let support = tempfile::tempdir().unwrap();
+        previous_install(support.path());
+        let current = support.path().join("Patchbay");
+        fs::create_dir(&current).unwrap();
+        fs::write(current.join(PRIORITIES), b"current").unwrap();
+        prepare(support.path());
+        assert_eq!(fs::read(current.join(PRIORITIES)).unwrap(), b"current");
+        assert_eq!(fs::read(current.join(DDC_AUDIO)).unwrap(), b"old levels");
+        assert!(current.join(MIGRATION).is_dir());
+    }
+
+    #[test]
+    fn unreadable_setting_is_retried_without_replacing_intervening_saves() {
+        use std::os::unix::fs::PermissionsExt;
+
+        for (blocked, readable) in [(DDC_AUDIO, PRIORITIES), (PRIORITIES, DDC_AUDIO)] {
             let support = tempfile::tempdir().unwrap();
-            previous_install(support.path());
-            let current = support.path().join("Patchbay");
-            fs::create_dir(&current).unwrap();
-            fs::write(current.join(existing), b"current").unwrap();
+            let legacy = previous_install(support.path());
+            let source = legacy.join(blocked);
+            let permissions = fs::metadata(&source).unwrap().permissions();
+            fs::set_permissions(&source, fs::Permissions::from_mode(0)).unwrap();
+
+            let current = prepare(support.path());
+            assert_eq!(
+                fs::read(current.join(readable)).unwrap(),
+                fs::read(legacy.join(readable)).unwrap()
+            );
+            assert!(!current.join(blocked).exists());
+            assert!(!current.join(MIGRATION).exists());
+
+            fs::write(current.join(readable), b"saved by Patchbay").unwrap();
+            fs::set_permissions(&source, permissions).unwrap();
             prepare(support.path());
-            assert_eq!(fs::read(current.join(existing)).unwrap(), b"current");
-            assert_eq!(fs::read_dir(current).unwrap().count(), 1);
+            assert_eq!(
+                fs::read(current.join(readable)).unwrap(),
+                b"saved by Patchbay"
+            );
+            assert_eq!(
+                fs::read(current.join(blocked)).unwrap(),
+                fs::read(source).unwrap()
+            );
+            assert!(current.join(MIGRATION).is_dir());
         }
+    }
+
+    #[test]
+    fn symlinked_setting_is_copied_as_an_independent_file() {
+        let support = tempfile::tempdir().unwrap();
+        let legacy = previous_install(support.path());
+        let dotfile = support.path().join("managed-priorities");
+        fs::rename(legacy.join(PRIORITIES), &dotfile).unwrap();
+        std::os::unix::fs::symlink(&dotfile, legacy.join(PRIORITIES)).unwrap();
+        let current = prepare(support.path());
+        fs::remove_file(dotfile).unwrap();
+        assert_eq!(
+            fs::read(current.join(PRIORITIES)).unwrap(),
+            b"old priorities"
+        );
     }
 
     #[test]

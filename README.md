@@ -29,7 +29,7 @@ brew install --cask x-ryoppippi/tap/patchbay@nightly
 
 Requires an Apple silicon Mac running macOS 26 or later. You can also download the signed and notarised DMG or ZIP from the [nightly prerelease](https://github.com/x-ryoppippi/patchbay/releases/tag/nightly) and move the app to Applications, or [build it from source](./docs/development.md).
 
-When upgrading from Device Switcher, quit the old copy once before opening Patchbay. The apps use different bundle IDs. On first launch, Patchbay copies your priorities and remembered display audio levels into `~/Library/Application Support/Patchbay` if neither setting exists there. Copying leaves the old settings available if you return to the previous version.
+When upgrading from Device Switcher, quit the old copy once before opening Patchbay. The apps use different bundle IDs. On first launch, Patchbay copies your priorities and remembered display audio levels from `~/Library/Application Support/Audio Switcher` into `~/Library/Application Support/Patchbay`. It keeps any settings already in Patchbay and retries failed copies on the next launch. The originals remain available if you return to the previous version.
 
 Everything else is in the [user guide](./docs/guide.md). The [responsiveness design](./docs/performance.md) and [release process](./docs/releasing.md) are documented alongside it.
 
