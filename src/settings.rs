@@ -142,7 +142,7 @@ mod tests {
             let legacy = previous_install(support.path());
             let source = legacy.join(blocked);
             let permissions = fs::metadata(&source).unwrap().permissions();
-            fs::set_permissions(&source, fs::Permissions::from_mode(0)).unwrap();
+            fs::set_permissions(&source, fs::Permissions::from_mode(0o000)).unwrap();
 
             let current = prepare(support.path());
             assert_eq!(
