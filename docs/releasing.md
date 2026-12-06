@@ -1,6 +1,6 @@
 # Releasing
 
-Patchbay has Developer ID signing and notarisation configured. The rolling nightly prerelease is the download channel until the owner merges tagpr's `0.1.0` release PR.
+Patchbay has Developer ID signing and notarisation configured. The rolling nightly prerelease is the download channel until the owner merges tagpr's `1.0.0` release PR.
 
 ## Nightly channel
 
@@ -8,7 +8,7 @@ Patchbay has Developer ID signing and notarisation configured. The rolling night
 
 ## Stable channel
 
-tagpr runs on main through the release GitHub App. `VERSION` starts at the unreleased baseline `0.0.0`. Its post-version hook makes the first release PR propose `0.1.0`, and subsequent PRs use tagpr's usual increment rules. Once CI passes and the owner merges the release PR, tagpr creates the corresponding `v` tag and the same workflow packages the stable app. Settings shows the version from `VERSION`.
+tagpr runs on main through the release GitHub App. `VERSION` starts at the unreleased baseline `0.0.0`. Its post-version hook makes the first release PR propose `1.0.0`, and subsequent PRs use tagpr's usual increment rules. Once CI passes and the owner merges the release PR, tagpr creates the corresponding `v` tag and the same workflow packages the stable app. Settings shows the version from `VERSION`.
 
 For local packaging, `just package-release nightly` creates ad-hoc-signed ZIP and DMG files under `dist`. `just package-release stable` selects the stable build. CI adds Developer ID signing and notarisation.
 
