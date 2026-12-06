@@ -1,4 +1,4 @@
-use device_switcher_types::{BluetoothDevice, Device, Direction};
+use patchbay_types::{BluetoothDevice, Device, Direction};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::env;
@@ -379,7 +379,7 @@ fn create_temporary_file(path: &Path) -> Result<(File, PathBuf), String> {
 }
 
 pub(crate) fn priority_uid(uid: &str) -> String {
-    device_switcher_types::address_from_audio_uid(uid)
+    patchbay_types::address_from_audio_uid(uid)
         .map_or_else(|| uid.to_owned(), |address| format!("Bluetooth:{address}"))
 }
 
@@ -451,7 +451,7 @@ fn remember_connected_order(priorities: &mut Vec<String>, connected_order: Vec<S
 #[cfg(test)]
 mod tests {
     use super::{MenuBarIcon, PanelOpacity, Priorities};
-    use device_switcher_types::{BluetoothDevice, Device, Direction};
+    use patchbay_types::{BluetoothDevice, Device, Direction};
 
     #[test]
     fn panel_opacity_preserves_both_appearance_defaults() {

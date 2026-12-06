@@ -24,7 +24,7 @@ ci-build:
     nix build .#app
 
 [script("nu", "--no-config-file")]
-bundle-archive out="target/Device-Switcher.app.tar.gz": build
+bundle-archive out="target/Patchbay.app.tar.gz": build
     def main [out: path] { ^nu --no-config-file scripts/bundle-archive.nu $out }
 
 [script("nu", "--no-config-file")]

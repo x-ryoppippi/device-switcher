@@ -1,7 +1,7 @@
 def main [channel: string, ref: string, repo: string] {
     let assets = [
-        dist/Device-Switcher-macos-arm64.zip
-        dist/Device-Switcher-macos-arm64.dmg
+        dist/Patchbay-macos-arm64.zip
+        dist/Patchbay-macos-arm64.dmg
     ]
     match $channel {
         stable => {
