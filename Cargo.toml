@@ -39,6 +39,7 @@ patchbay-display = { path = "crates/display" }
 libc = "0.2"
 objc2-foundation.workspace = true
 rune.workspace = true
+tempfile = "3"
 
 [target.'cfg(target_os = "macos")'.dependencies]
 patchbay-callback = { path = "crates/callback" }
@@ -47,9 +48,6 @@ objc2-core-foundation = { workspace = true, features = ["CFMachPort", "CFRunLoop
 objc2.workspace = true
 objc2-app-kit.workspace = true
 objc2-core-graphics = { workspace = true, features = ["CGEvent", "CGDirectDisplay", "CGError"] }
-
-[dev-dependencies]
-tempfile = "3"
 
 [patch.crates-io]
 winit = { git = "https://github.com/anomalyco/rune", rev = "9d01cca8194c3d052bb04d4c7ef629382870223d" }

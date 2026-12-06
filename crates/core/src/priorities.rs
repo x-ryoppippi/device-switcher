@@ -1,7 +1,6 @@
 use patchbay_types::{BluetoothDevice, Device, Direction};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
-use std::env;
 use std::fs::{self, File, OpenOptions};
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -317,16 +316,6 @@ impl Priorities {
             Direction::Input => &mut self.input,
         }
     }
-}
-
-pub fn priorities_path() -> Result<PathBuf, String> {
-    let home = env::var_os("HOME")
-        .ok_or_else(|| "Could not locate the home directory for audio priorities".to_owned())?;
-    Ok(PathBuf::from(home)
-        .join("Library")
-        .join("Application Support")
-        .join("Audio Switcher")
-        .join("priorities.json"))
 }
 
 fn default_notify_input() -> bool {

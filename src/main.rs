@@ -15,6 +15,7 @@ mod instance;
 mod launch;
 mod media_keys;
 mod platform;
+mod settings;
 mod tray_anchor;
 
 use std::{
@@ -180,8 +181,9 @@ fn main() {
             std::process::exit(1);
         }
     }
-    if let Ok(path) = priorities::priorities_path() {
-        patchbay_display::load_audio_levels(path.with_file_name("ddc-audio.json"));
+    let settings = settings::directory();
+    if let Ok(directory) = &settings {
+        patchbay_display::load_audio_levels(directory.join(settings::DDC_AUDIO));
     }
     let alerts = Arc::new(AtomicU8::new(0));
     let services = Arc::new(platform::Services::default());
@@ -191,7 +193,8 @@ fn main() {
         let alerts = alerts.clone();
         let services = services.clone();
         move || {
-            let (file, priorities) = priorities::PriorityFile::load(priorities::priorities_path());
+            let (file, priorities) =
+                priorities::PriorityFile::load(settings.map(|dir| dir.join(settings::PRIORITIES)));
             let mut platform = platform::MacPlatform::new(handle, popup, services, alerts, file);
             let model = Model::live(priorities, &mut platform);
             configure(Root::new(model, Box::new(platform)))
