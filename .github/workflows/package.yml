@@ -77,6 +77,14 @@ jobs:
       CHANNEL: ${{ inputs.channel }}
       RELEASE_REF: ${{ inputs.ref }}
     steps:
+      - name: Mint a token for the nightly tag update
+        id: nightly-token
+        if: inputs.channel == 'nightly'
+        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
+        with:
+          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
+          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
+          permission-contents: write
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ inputs.channel == 'stable' && format('refs/tags/{0}', inputs.ref) || inputs.ref }}
@@ -138,14 +146,6 @@ jobs:
           rm -f "$RUNNER_TEMP/notary.p8" "$RUNNER_TEMP/developer-id.p12"
           keychain="$RUNNER_TEMP/signing.keychain-db"
           if [ -e "$keychain" ]; then /usr/bin/security delete-keychain "$keychain"; fi
-      - name: Mint a token for the nightly tag update
-        id: nightly-token
-        if: inputs.channel == 'nightly'
-        uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
-        with:
-          client-id: ${{ secrets.RELEASE_APP_CLIENT_ID }}
-          private-key: ${{ secrets.RELEASE_APP_PRIVATE_KEY }}
-          permission-contents: write
       - name: Publish the release
         shell: nu {0}
         env:
