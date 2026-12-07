@@ -3,7 +3,7 @@ description: Install Nix and share build artefacts through Hestia
 inputs:
   github-token:
     description: Token for Nix GitHub fetches (empty disables authentication)
-    default: ${{ github.token }}
+    default: ''
   cache-scope:
     description: Cache namespace for this job
     default: ''

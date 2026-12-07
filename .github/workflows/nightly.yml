@@ -26,6 +26,7 @@ jobs:
           persist-credentials: false
       - uses: ./.github/actions/setup-nix-cache
         with:
+          github-token: ${{ github.token }}
           save: 'false'
       - run: nix profile install --inputs-from . nixpkgs#nushell
       - name: Check whether main needs a nightly
