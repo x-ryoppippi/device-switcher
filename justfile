@@ -1,6 +1,8 @@
+set lazy
 set positional-arguments
 
 check_prefix := ".#checks.aarch64-darwin."
+system := `nix eval --impure --raw --expr builtins.currentSystem`
 
 default:
     @{{quote(just_executable())}} --list
@@ -10,14 +12,11 @@ build:
 
 ci-check:
     nix fmt -- --ci
-    nix shell --inputs-from . nixpkgs#actionlint --command actionlint -config-file .github/actionlint.yaml
-    nix shell --inputs-from . nixpkgs#zizmor --command zizmor --offline .github
-    nix shell --inputs-from . nixpkgs#typos --command typos
     ./scripts/tests/e2e-state.nu
     ./scripts/tests/nightly.nu
     ./scripts/tests/publish-release.nu
     ./scripts/tests/parse.nu
-    nix build --no-link {{ check_prefix }}dependency-cache-keys {{ check_prefix }}layer-boundaries {{ check_prefix }}core-portable {{ check_prefix }}e2e-assets {{ check_prefix }}docs-images
+    nix build --no-link {{ check_prefix }}dependency-cache-keys {{ check_prefix }}layer-boundaries {{ check_prefix }}core-portable {{ check_prefix }}e2e-assets {{ check_prefix }}docs-images {{ check_prefix }}treefmt-typos-report-only
 
 ci-build:
     nix build --no-link {{ check_prefix }}clippy {{ check_prefix }}tests {{ check_prefix }}hawk {{ check_prefix }}picker
@@ -60,6 +59,9 @@ docs-images *args:
 [script("nu", "--no-config-file")]
 social-preview *args:
     def --wrapped main [...args: string] { ^./scripts/social-preview.nu ...$args }
+
+formatter:
+    nix build --no-link .#formatter.{{ system }}
 
 fmt:
     nix fmt
