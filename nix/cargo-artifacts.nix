@@ -76,7 +76,7 @@ let
       args = artifactArgs // {
         pname = "patchbay-${layer.name}";
         src = sourceFor crates [ ];
-        cargoArtifacts = previous.cargoArtifacts;
+        inherit (previous) cargoArtifacts;
         doInstallCargoArtifacts = true;
       };
       cargoArtifacts = craneLib.mkCargoDerivation (

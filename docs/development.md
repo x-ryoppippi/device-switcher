@@ -74,8 +74,8 @@ A page embeds an image as a `<picture>` whose `prefers-color-scheme: dark` sourc
 
 ```html
 <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="images/picker-dark.png">
-    <img src="images/picker-light.png" alt="What the image shows" width="360">
+	<source media="(prefers-color-scheme: dark)" srcset="images/picker-dark.png" />
+	<img src="images/picker-light.png" alt="What the image shows" width="360" />
 </picture>
 ```
 
