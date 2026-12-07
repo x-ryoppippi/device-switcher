@@ -4,7 +4,7 @@ Patchbay has Developer ID signing and notarisation configured. The rolling night
 
 ## Nightly channel
 
-**Nightly** checks main every six hours and skips a commit the moving `nightly` tag already points to. The packaging job signs and notarises a ZIP and a DMG and publishes them as a prerelease. Settings shows **Nightly** and the short commit.
+**Nightly** checks main every six hours and skips a commit the moving `nightly` tag already points to. Both scheduled and manual nightlies require the CI workflow for the exact push to main to have completed successfully. A manual run can rebuild an already published commit. The packaging job signs and notarises a ZIP and a DMG and publishes them as a prerelease. Settings shows **Nightly** and the short commit.
 
 ## Stable channel
 
