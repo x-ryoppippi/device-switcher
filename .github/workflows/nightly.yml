@@ -22,7 +22,9 @@ jobs:
       - id: head
         env:
           GH_TOKEN: ${{ github.token }}
-        run: echo "sha=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" >> "$GITHUB_OUTPUT"
+        run: |
+          sha="$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)"
+          echo "sha=$sha" >> "$GITHUB_OUTPUT"
 
       - if: github.event_name == 'schedule'
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
