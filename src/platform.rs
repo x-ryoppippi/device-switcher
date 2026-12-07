@@ -173,8 +173,6 @@ impl Probe for MacPlatform {
         match unsafe { SMAppService::mainAppService().status() } {
             SMAppServiceStatus::Enabled => LoginItemStatus::Enabled,
             SMAppServiceStatus::RequiresApproval => LoginItemStatus::RequiresApproval,
-            // macOS reports NotFound for an app that has never registered, and registering
-            // then works; a real failure surfaces as the register error.
             _ => LoginItemStatus::NotRegistered,
         }
     }
