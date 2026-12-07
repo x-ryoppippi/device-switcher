@@ -34,7 +34,7 @@ e2e app="result" *args:
 
 [script("nu", "--no-config-file")]
 package-release channel *args:
-    def --wrapped main [channel: string, ...args: string] { ^nu --no-config-file scripts/package-app.nu $channel ...$args }
+    def --wrapped main [channel: string, ...args: string] { ^nix shell --inputs-from . nixpkgs#python3Packages.dmgbuild --command nu --no-config-file scripts/package-app.nu $channel ...$args }
 
 [script("nu", "--no-config-file")]
 pr-title-check title:
