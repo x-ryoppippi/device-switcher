@@ -660,6 +660,9 @@ fn visibility_settings(picker: &Root, palette: &Palette) -> El {
                         .grow(1.0)
                         .shrink()
                         .key(format!("visibility-label-{name}"))
+                        .role("button")
+                        .label(format!("Show or hide all {name} routes"))
+                        .focusable(true)
                         .on_press_tx(move |picker: &mut Root, tx| {
                             send(picker, tx, Msg::ToggleVisibilityGroup(group.clone()));
                         })
