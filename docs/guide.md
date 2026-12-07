@@ -79,7 +79,7 @@ Expand **Settings** below the device lists. Its options are grouped.
 - **Bluetooth disconnection** adds **Disconnect** to the right-click menu on connected Bluetooth rows.
 - **Hardware keys control the display** lets the Mac’s media keys adjust a compatible DDC monitor and requires Accessibility access. See [Hardware keys](#hardware-keys).
 
-**Activity alerts** turns the [microphone and audio output alerts](#activity-alerts) on or off.
+The **Activity alerts** switches turn the [microphone and audio output alerts](#activity-alerts) on or off.
 
 **Visible devices** groups devices by name. Use the microphone and speaker switches to hide inputs and outputs independently and restore them at the same priority, or click a device’s name to hide or show all of its routes at once. A hidden device remains listed while it is in use.
 
