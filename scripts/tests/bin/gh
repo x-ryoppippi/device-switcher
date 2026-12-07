@@ -24,11 +24,23 @@ def --wrapped main [...args: string] {
     let assets = open $env.TEST_ASSETS
     match ($args | first 2) {
         [release view] => {
-            {isDraft: false, assets: ($assets | wrap name)} | to json
+            match $env.TEST_RELEASE_STATE? {
+                missing => {
+                    print --stderr 'release not found'
+                    exit 1
+                }
+                error => {
+                    print --stderr 'HTTP 403'
+                    exit 1
+                }
+                _ => {
+                    {isDraft: ($env.TEST_RELEASE_STATE? == 'draft'), assets: ($assets | wrap name)} | to json
+                }
+            }
         }
         [release upload] => {
             if $env.FAIL_UPLOAD == 'yes' { exit 1 }
-            let uploaded = $args | skip 3 | take until {|arg| $arg == '--clobber' } | path basename
+            let uploaded = $args | skip 3 | take until {|arg| $arg | str starts-with '--' } | path basename
             $assets | append $uploaded | uniq | save --force $env.TEST_ASSETS
         }
         [release delete-asset] => {

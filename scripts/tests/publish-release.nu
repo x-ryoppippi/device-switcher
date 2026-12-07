@@ -29,7 +29,16 @@ def main [] {
 
     $env.GITHUB_TOKEN = 'fixture'
     $env.TEST_COMMANDS = mktemp
-    $env.FAIL_CHANGELOG = 'yes'
+    let view = [
+        gh
+        release
+        view
+        v1.2.3
+        --repo
+        fixture/repo
+        --json
+        'isDraft,assets'
+    ]
     let changelog = [
         nix
         run
@@ -37,31 +46,66 @@ def main [] {
         --
         --to
         v1.2.3
+        --github
+        fixture/repo
+        --draft
     ]
-    let failed = ^$nu.current-exe --no-config-file $PUBLISH stable v1.2.3 fixture/repo | complete
-    assert ($failed.exit_code != 0)
-    assert equal (commands) [$changelog]
+    let upload = [
+        gh
+        release
+        upload
+        v1.2.3
+        dist/Patchbay-macos-arm64.zip
+        dist/Patchbay-macos-arm64.dmg
+        --clobber
+        --repo
+        fixture/repo
+    ]
+    let publish = [
+        gh
+        release
+        edit
+        v1.2.3
+        --repo
+        fixture/repo
+        --draft=false
+    ]
 
-    '' | save --force $env.TEST_COMMANDS
+    $env.FAIL_CHANGELOG = 'yes'
+    $env.TEST_RELEASE_STATE = 'error'
+    check-stable [$view] --fails
+    $env.TEST_RELEASE_STATE = 'missing'
+    check-stable [$view $changelog] --fails
+
     $env.FAIL_CHANGELOG = 'no'
-    ^$nu.current-exe --no-config-file $PUBLISH stable v1.2.3 fixture/repo
-    assert equal (commands) [
-        $changelog
+    $env.FAIL_UPLOAD = 'yes'
+    check-stable [$view $changelog $upload] --fails
+    $env.FAIL_UPLOAD = 'no'
+    check-stable [$view $changelog $upload $publish]
+    $env.TEST_RELEASE_STATE = 'draft'
+    check-stable [$view $upload $publish]
+    $env.TEST_RELEASE_STATE = 'published'
+    check-stable [$view]
+    [Patchbay-macos-arm64.zip] | save --force $assets
+    check-stable [
+        $view
         [
             gh
             release
             upload
             v1.2.3
-            dist/Patchbay-macos-arm64.zip
             dist/Patchbay-macos-arm64.dmg
-            --clobber
             --repo
             fixture/repo
         ]
     ]
+    check-stable [$view]
     rm $assets $env.TEST_COMMANDS
 }
 
-def commands [] {
-    open --raw $env.TEST_COMMANDS | lines | each { from json }
+def check-stable [expected: list<any>, --fails] {
+    '' | save --force $env.TEST_COMMANDS
+    let result = ^$nu.current-exe --no-config-file $PUBLISH stable v1.2.3 fixture/repo | complete
+    assert equal ($result.exit_code != 0) $fails
+    assert equal (open --raw $env.TEST_COMMANDS | lines | each { from json }) $expected
 }
