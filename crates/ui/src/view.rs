@@ -310,7 +310,6 @@ fn switch(
 }
 
 fn settings(picker: &Root, palette: &Palette) -> El {
-    let login_item = picker.login_item_status();
     let header = disclosure(
         "settings",
         "Settings",
@@ -330,6 +329,7 @@ fn settings(picker: &Root, palette: &Palette) -> El {
     if !picker.settings_open {
         return section;
     }
+    let login_item = picker.login_item_status();
     let options: [SettingsSwitch; 7] = [
         (
             "automatic",
