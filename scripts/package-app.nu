@@ -74,7 +74,7 @@ def notary-key []: nothing -> record {
     }
     if ($key | values | any { is-empty }) {
         error make {
-            msg: "notarizing needs NOTARY_KEY_PATH, NOTARY_KEY_ID and NOTARY_ISSUER"
+            msg: "notarising needs NOTARY_KEY_PATH, NOTARY_KEY_ID and NOTARY_ISSUER"
         }
     }
     $key
