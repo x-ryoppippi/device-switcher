@@ -22,10 +22,6 @@
       url = "github:oxalica/rust-overlay";
       inputs.nixpkgs.follows = "nixpkgs";
     };
-    rune-source = {
-      url = "github:anomalyco/rune/9d01cca8194c3d052bb04d4c7ef629382870223d";
-      flake = false;
-    };
   };
 
   outputs =
