@@ -32,4 +32,8 @@ The repository has `DEVELOPER_ID_P12` (base64-encoded Developer ID Application c
 
 ## Distribution
 
-Download the ZIP or DMG from the [latest stable release](https://github.com/x-ryoppippi/patchbay/releases/latest) or the [nightly prerelease](https://github.com/x-ryoppippi/patchbay/releases/tag/nightly). To install nightly with Homebrew, run `brew install --cask x-ryoppippi/tap/patchbay@nightly`.
+Download the ZIP or DMG from the [latest stable release](https://github.com/x-ryoppippi/patchbay/releases/latest) or the [nightly prerelease](https://github.com/x-ryoppippi/patchbay/releases/tag/nightly). To install with Homebrew, run `brew install --cask x-ryoppippi/tap/patchbay`, or `brew install --cask x-ryoppippi/tap/patchbay@nightly` for nightly.
+
+### Homebrew
+
+`packaging/homebrew/Casks` holds the casks for the [`x-ryoppippi/homebrew-tap`](https://github.com/x-ryoppippi/homebrew-tap) repository. `patchbay@nightly` always downloads the current nightly. `patchbay` names a version and checksum, so bump both in the tap after a release.
