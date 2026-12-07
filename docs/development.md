@@ -75,7 +75,7 @@ Rune has no releases, so `Cargo.toml` pins every Rune crate, and every crate Run
 2. On that pull request, the `autofix.ci` workflow runs `scripts/update-rune.nu`. It relocks Rune's packages in `Cargo.lock`, along with any crate `[patch.crates-io]` takes from Rune that the lock still takes from elsewhere, and recomputes Rune's source hash in `nix/cargo-vendor.nix`, and autofix.ci commits the result. `.cargo/config.toml` holds `cargo update` and `cargo add` to the same three-day release age Renovate waits for (versions already in `Cargo.lock` are exempt); the script lifts that for its relock, so a rev that needs a crate published since still relocks. If a patch still doesn't apply after that, because Patchbay's own requirement rules out the version Rune patches, the script fails rather than leave the crate unpatched. When the lock and the hash already match the pinned rev, the script changes nothing and reaches no network, so the workflow runs it on every pull request.
 3. CI builds and tests the result like any other change.
 
-Before merging, read Rune's changelog (`changelog/unreleased/` in its repository) between the two revs. Renovate can't add a crate Rune's workspace newly patches. To bump Rune by hand, change every rev that points at Rune and run the script; the dev shell doesn't evaluate until the hash matches, so supply the flake's Rust toolchain directly:
+Before merging, read Rune's changelog (`changelog/unreleased/` in its repository) between the two revs. Renovate can't add a crate Rune's workspace newly patches. To bump Rune by hand, change every rev that points at Rune and run the script with the flake's Rust toolchain:
 
 ```sh
 nix shell .#rust-toolchain --command ./scripts/update-rune.nu
