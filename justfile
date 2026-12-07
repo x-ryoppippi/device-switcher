@@ -1,7 +1,7 @@
 set lazy
 set positional-arguments
 
-check_prefix := ".#checks.aarch64-darwin."
+rust_checks := "app app-stable clippy tests hawk picker stable-identity changelogithub"
 system := `nix eval --impure --raw --expr builtins.currentSystem`
 
 default:
@@ -10,17 +10,25 @@ default:
 build:
     nix build .#app
 
+# Every flake check except the Rust builds, so a new quick check runs here
 ci-check:
-    nix fmt -- --ci
+    #!/usr/bin/env bash
+    set -euo pipefail
     ./scripts/tests/e2e-state.nu
     ./scripts/tests/nightly.nu
     ./scripts/tests/publish-release.nu
     ./scripts/tests/parse.nu
-    nix build --no-link {{ check_prefix }}dependency-cache-keys {{ check_prefix }}layer-boundaries {{ check_prefix }}core-portable {{ check_prefix }}e2e-assets {{ check_prefix }}docs-images {{ check_prefix }}treefmt-typos-report-only
+    checks=()
+    for name in $(nix eval --raw .#checks.{{ system }} --apply 'checks: toString (builtins.attrNames checks)'); do
+      case " {{ rust_checks }} " in
+        *" $name "*) ;;
+        *) checks+=(".#checks.{{ system }}.$name") ;;
+      esac
+    done
+    nix build --no-link "${checks[@]}"
 
 ci-build:
-    nix build --no-link {{ check_prefix }}clippy {{ check_prefix }}tests {{ check_prefix }}hawk {{ check_prefix }}picker
-    nix build --no-link {{ check_prefix }}stable-identity {{ check_prefix }}changelogithub
+    nix build --no-link {{ prepend('.#checks.' + system + '.', rust_checks) }}
     nix build .#app
 
 bundle-archive out="target/Patchbay.app.tar.gz": build
@@ -51,7 +59,7 @@ repo-rules-diff *args:
     ./scripts/repo-rules.nu diff "$@"
 
 hawk:
-    nix build --no-link {{ check_prefix }}hawk
+    nix build --no-link .#checks.{{ system }}.hawk
 
 docs-images *args:
     ./scripts/docs-images.nu "$@"
