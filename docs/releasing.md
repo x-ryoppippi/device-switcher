@@ -21,7 +21,7 @@ For local packaging, `just package-release nightly` creates ad-hoc-signed ZIP an
 
 ## Signing and notarisation
 
-The repository has `DEVELOPER_ID_P12` (base64-encoded Developer ID Application certificate and key), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY` (the App Store Connect API key's `.p8` contents), `NOTARY_KEY_ID` and `NOTARY_ISSUER`. The packaging workflow skips with a notice if any signing secret is missing. An App-enabled tagpr run can still create the version tag.
+The repository has `DEVELOPER_ID_P12` (base64-encoded Developer ID Application certificate and key), `DEVELOPER_ID_P12_PASSWORD`, `NOTARY_KEY` (the App Store Connect API key's `.p8` contents), `NOTARY_KEY_ID` and `NOTARY_ISSUER`. All five secrets are required. An empty or missing credential fails packaging. The build runs on a separate runner. The signing runner imports the certificate and notarisation profile into a temporary keychain and removes them before publishing.
 
 ## Distribution
 
