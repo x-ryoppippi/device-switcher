@@ -4,7 +4,7 @@
 
 Patchbay started from a wish to have device priorities and automatic switching as free, open-source software that anyone can read, build and improve, signed and notarised so it opens like any other Mac app.
 
-It also brings together jobs that used to take several menu bar apps. Audio priorities, Bluetooth connections, display volume, brightness and resolution, and microphone activity alerts all live in one panel, with one set of keyboard shortcuts and one place to change settings.
+It grew out of running [AudioPriorityBar](https://github.com/tobi/AudioPriorityBar) and [BetterDisplay](https://github.com/waydabber/BetterDisplay) side by side, one for audio devices and one for displays, and wanting both in a single place. It also brings together other jobs that used to take several menu bar apps. Audio priorities, Bluetooth connections, display volume, brightness and resolution, and microphone activity alerts all live in one panel, with one set of keyboard shortcuts and one place to change settings.
 
 ## Projects it builds on
 
