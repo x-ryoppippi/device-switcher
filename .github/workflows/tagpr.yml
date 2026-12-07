@@ -26,6 +26,8 @@ jobs:
     env:
       RELEASE_APP_CONFIGURED: ${{ secrets.RELEASE_APP_CLIENT_ID != '' && secrets.RELEASE_APP_PRIVATE_KEY != '' }}
     steps:
+      - if: env.RELEASE_APP_CONFIGURED != 'true'
+        run: echo '::notice title=Release App not configured::Set RELEASE_APP_CLIENT_ID and RELEASE_APP_PRIVATE_KEY to enable release pull requests.'
       - id: app-token
         if: env.RELEASE_APP_CONFIGURED == 'true'
         uses: actions/create-github-app-token@64ab729a6294000f5aa4a4bc0b73d1f32bc45510 # v3.3.0
