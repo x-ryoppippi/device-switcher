@@ -8,7 +8,7 @@ Patchbay publishes signed and notarised macOS builds on the stable and nightly c
 
 ## Stable channel
 
-tagpr uses the release GitHub App to open a release PR against main with the next `VERSION`. Once CI passes and the owner merges the PR, tagpr creates the corresponding `v` tag. The workflow packages the stable app, publishes release notes with changelogithub and uploads the signed assets. Settings shows the version from `VERSION`.
+tagpr uses the release GitHub App to open a release PR against main with the next `VERSION`. Once CI passes and the owner merges the PR, tagpr creates the corresponding `v` tag. The workflow packages the stable app, creates a draft with changelogithub and publishes it after uploading the signed assets. Settings shows the version from `VERSION`.
 
 For local packaging, `just package-release nightly` creates ad-hoc-signed ZIP and DMG files under `dist`. `just package-release stable` selects the stable build. CI adds Developer ID signing and notarisation.
 
@@ -16,8 +16,8 @@ For local packaging, `just package-release nightly` creates ad-hoc-signed ZIP an
 
 1. Install the release GitHub App for this repository with **Contents** and **Pull requests** read/write and **Issues** read permission. Store its client ID and private key as `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY`. The App token lets release pull requests run CI.
 2. Enable **Allow GitHub Actions to create and approve pull requests** under **Settings → Actions → General**. Ensure Blacksmith runners are available and the pinned actions are permitted.
-3. Review the files in `.github/rulesets/` after Actions has reported the required checks. Run `just ruleset diff` to inspect drift and `just ruleset apply` to reconcile the reviewed policies. The main ruleset also prevents deletion and force pushes.
-4. Only the installed `x-ryoppippi-release` App can create release tags. The nightly workflow uses a repository-scoped installation token with **Contents** write permission to move `nightly`. The rulesets prohibit deleting either kind of tag and prohibit moving any `v*` tag, including for the App. Keep GitHub immutable releases off for the rolling nightly prerelease.
+3. Review the files in `.github/rulesets/` after Actions has reported the required checks. Run `just ruleset diff` to inspect drift. The policies take effect when you run `just ruleset apply`. Once applied, the main ruleset prevents deletion and force pushes.
+4. Once applied, the tag rulesets allow only the installed `x-ryoppippi-release` App to create release tags. The nightly workflow uses a repository-scoped installation token with **Contents** write permission to move `nightly`. Applying the rulesets also prevents everyone, including the App, from deleting either kind of tag or moving any `v*` tag. Keep GitHub immutable releases off for the rolling nightly prerelease.
 
 ## Signing and notarisation
 
