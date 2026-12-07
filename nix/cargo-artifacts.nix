@@ -103,7 +103,7 @@ let
   };
 in
 {
-  clippySrc = sourceFor stable.crates [ ../clippy.toml ];
+  clippySrc = sourceFor stable.crates [ ];
   stableLayerArgs = stable.args // {
     inherit (stable) cargoArtifacts;
   };
