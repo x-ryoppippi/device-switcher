@@ -2,10 +2,10 @@
 #! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
 
 def main [
-    --channel: string # "stable" or "nightly"
-    --identity: string = "Developer ID Application" # A codesign identity, or "-" for ad-hoc
+    --channel: string
+    --identity: string = "Developer ID Application"
     --notarize
-    --app: path # A built Patchbay.app; built with `nix build .#app` when absent
+    --app: path
     --out: path = "dist"
 ]: nothing -> nothing {
     let root = $env.FILE_PWD | path dirname
