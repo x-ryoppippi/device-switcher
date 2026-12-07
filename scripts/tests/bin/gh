@@ -1,6 +1,9 @@
 #!/usr/bin/env -S nu --no-config-file
 
 def --wrapped main [...args: string] {
+    if 'TEST_COMMANDS' in $env {
+        [gh ...$args] | to json --raw | $in + "\n" | save --append $env.TEST_COMMANDS
+    }
     let assets = open $env.TEST_ASSETS
     match ($args | first 2) {
         [release view] => {
