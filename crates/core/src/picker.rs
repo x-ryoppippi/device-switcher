@@ -1125,7 +1125,9 @@ impl Model {
         if group.is_empty() {
             return;
         }
-        let hide = group.iter().all(|device| !self.priorities.is_hidden(device));
+        let hide = group
+            .iter()
+            .all(|device| !self.priorities.is_hidden(device));
         let selected = self.selected_key();
         let mut priorities = self.priorities.clone();
         for device in &group {
