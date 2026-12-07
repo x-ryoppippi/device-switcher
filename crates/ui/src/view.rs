@@ -1237,6 +1237,8 @@ fn stereo_hfp_row(picker: &Root, device: &Device, palette: &Palette) -> El {
 
 fn heading(title: &str, palette: &Palette) -> El {
     row()
+        .role("heading")
+        .label(title)
         .h(HEADING_HEIGHT)
         .px(8.0)
         .center_y()
