@@ -47,13 +47,18 @@ def main [] {
         }
     ] {
         $env.TEST_CI_RESPONSE = {workflow_runs: $case.runs} | to json --raw
-        check $case.build
-        check $case.build --force
+        let skip = 'Skipping candidate until its main push CI succeeds'
+        check $case.build (
+            if $case.build { 'Nightly moved from previous to candidate' } else { $skip }
+        )
+        check $case.build (if $case.build { 'Manual nightly requested' } else { $skip }) --force
     }
 
+    hide-env TEST_NIGHTLY_SHA
+    check true 'No nightly tag exists yet'
     $env.TEST_NIGHTLY_SHA = 'candidate'
-    check false
-    check true --force
+    check false 'Nightly is already up to date at candidate'
+    check true 'Manual nightly requested' --force
     $env.TEST_CI_RESPONSE = 'api-error'
     '' | save --force $env.GITHUB_OUTPUT
     let failed = ^$nu.current-exe --no-config-file $NIGHTLY fixture/repo candidate --force | complete
@@ -62,10 +67,10 @@ def main [] {
     rm $env.GITHUB_OUTPUT
 }
 
-def check [build: bool, --force] {
+def check [build: bool, message: string, --force] {
     '' | save --force $env.GITHUB_OUTPUT
     let flags = if $force { [--force] } else { [] }
     let notice = ^$nu.current-exe --no-config-file $NIGHTLY fixture/repo candidate ...$flags
-    assert ($notice | str starts-with '::notice title=Nightly::')
+    assert equal ($notice | lines) [$'::notice title=Nightly::($message)']
     assert equal (open --raw $env.GITHUB_OUTPUT | lines) [sha=candidate $'build=($build)']
 }
