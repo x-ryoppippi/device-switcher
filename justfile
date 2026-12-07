@@ -80,3 +80,6 @@ formatter:
 
 fmt:
     nix fmt
+
+update-rune:
+    ./scripts/update-rune.nu

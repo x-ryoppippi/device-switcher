@@ -125,6 +125,7 @@
             error make {msg: ($errors | select file message | to text)}
           }
         '';
+        update-rune = repoCheck "patchbay-update-rune" [ ] "nu scripts/tests/update-rune.nu";
       };
     };
 }
