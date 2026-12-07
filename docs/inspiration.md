@@ -10,5 +10,7 @@ It also brings together jobs that used to take several menu bar apps. Audio prio
 
 - [AudioPriorityBar](https://github.com/tobi/AudioPriorityBar) introduced the idea of ranking devices and letting the first available one become the default. Patchbay's priority lists and automatic switching follow that model.
 - [Airband](https://tangled.org/kaeden.codes/airband) documented the Bluetooth audio selector behind the AirPods Stereo HFP feature.
+- [BetterDisplay](https://github.com/waydabber/BetterDisplay) showed how much a Mac can do with external displays, from DDC brightness and volume to HiDPI scaled resolutions. Patchbay's display controls grew out of using it.
+- [MonitorControl](https://github.com/MonitorControl/MonitorControl) showed that the Mac's own brightness and volume keys can drive external monitors over DDC/CI. Patchbay's hardware key handling follows that idea.
 - [m1ddc](https://github.com/waydabber/m1ddc) provides direct DDC/CI control for external displays and ships inside Patchbay.
 - [Rune](https://github.com/anomalyco/rune) draws the picker and the menu bar icon.
