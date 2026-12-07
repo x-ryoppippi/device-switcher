@@ -16,8 +16,8 @@ For local packaging, `just package-release nightly` creates ad-hoc-signed ZIP an
 
 1. Install the release GitHub App for this repository with **Contents** and **Pull requests** read/write and **Issues** read permission. Store its client ID and private key as `RELEASE_APP_CLIENT_ID` and `RELEASE_APP_PRIVATE_KEY`. The App token lets release pull requests run CI.
 2. Enable **Allow GitHub Actions to create and approve pull requests** under **Settings → Actions → General**. Ensure Blacksmith runners are available and the pinned actions are permitted.
-3. Review and apply `.github/rulesets/main.json` after Actions has reported the required check names. Use `just ruleset diff` to inspect drift and `just ruleset apply` to reconcile it.
-4. Keep the `nightly` tag movable and allow the release App to create version tags. GitHub immutable releases must be off for the rolling nightly prerelease.
+3. Review the files in `.github/rulesets/` after Actions has reported the required checks. Run `just ruleset diff` to inspect drift and `just ruleset apply` to reconcile the reviewed policies. The main ruleset also prevents deletion and force pushes.
+4. Only the installed `x-ryoppippi-release` App can create release tags. The nightly workflow uses a repository-scoped installation token with **Contents** write permission to move `nightly`. The rulesets prohibit deleting either kind of tag and prohibit moving any `v*` tag, including for the App. Keep GitHub immutable releases off for the rolling nightly prerelease.
 
 ## Signing and notarisation
 
