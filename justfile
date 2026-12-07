@@ -49,6 +49,9 @@ hawk:
     nix build --no-link {{ check_prefix }}hawk
 
 [script("nu", "--no-config-file")]
+social-preview *args:
+    def --wrapped main [...args: string] { ^./scripts/social-preview.nu ...$args }
+
 docs-images *args:
     def --wrapped main [...args: string] { ^nu --no-config-file scripts/docs-images.nu ...$args }
 
