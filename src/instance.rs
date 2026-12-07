@@ -44,7 +44,7 @@ pub fn start(open_picker: impl Fn() + Send + 'static) -> io::Result<Launch> {
 
 fn runtime_dir() -> io::Result<PathBuf> {
     let mut bytes = [0u8; libc::PATH_MAX as usize];
-    // SAFETY: confstr includes the terminating NUL in its size and retains no pointer.
+    // SAFETY: `bytes` is a writable buffer of `bytes.len()` bytes, confstr writes at most that many including the terminating NUL, and it keeps no pointer after returning.
     let len = unsafe {
         libc::confstr(
             libc::_CS_DARWIN_USER_DIR,
