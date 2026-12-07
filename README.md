@@ -4,7 +4,7 @@
     <p><strong>The right microphone, speakers and display controls, one click from the menu bar.</strong></p>
     <p>
         <a href="./docs/guide.md">Guide</a> ·
-        <a href="https://github.com/x-ryoppippi/patchbay/releases/tag/nightly">Download</a> ·
+        <a href="https://github.com/x-ryoppippi/patchbay/releases/latest">Download</a> ·
         <a href="./docs/development.md">Development</a>
     </p>
     <picture>
