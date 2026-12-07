@@ -15,6 +15,9 @@ def main [
     --notarize
     --notary-keychain: path
 ] {
+    if $notary_keychain != null and $notarize {
+        error make {msg: '--notary-keychain and --notarize are mutually exclusive'}
+    }
     let package = match $channel {
         nightly => 'app'
         stable => 'app-stable'
