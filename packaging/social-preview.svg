@@ -9,10 +9,11 @@
     </clipPath>
   </defs>
   <rect width="1280" height="640" fill="url(#background)"/>
-  <image href="icon.svg" x="90" y="150" width="150" height="150"/>
-  <text x="96" y="370" font-family="Inter" font-weight="700" font-size="84" fill="#ffffff">Patchbay</text>
-  <text x="98" y="425" font-family="Inter" font-weight="500" font-size="30" fill="#aab3c2">Microphones, speakers and displays,</text>
-  <text x="98" y="465" font-family="Inter" font-weight="500" font-size="30" fill="#aab3c2">one click from the menu bar.</text>
-  <text x="98" y="545" font-family="Inter" font-weight="500" font-size="22" fill="#6f7a8c">Open source · macOS 26</text>
+  <image href="icon.svg" x="90" y="120" width="150" height="150"/>
+  <text x="96" y="345" font-family="Inter" font-weight="700" font-size="84" fill="#ffffff">Patchbay</text>
+  <text x="98" y="405" font-family="Inter" font-weight="500" font-size="30" fill="#aab3c2">The right microphone, speakers</text>
+  <text x="98" y="445" font-family="Inter" font-weight="500" font-size="30" fill="#aab3c2">and display controls, one click</text>
+  <text x="98" y="485" font-family="Inter" font-weight="500" font-size="30" fill="#aab3c2">from the menu bar.</text>
+  <text x="98" y="550" font-family="Inter" font-weight="500" font-size="22" fill="#6f7a8c">Open source · macOS 26</text>
   <image href="../docs/images/overview-dark.png" x="760" y="70" width="400" height="622" clip-path="url(#panel)"/>
 </svg>
