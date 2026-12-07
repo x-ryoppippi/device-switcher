@@ -1,6 +1,7 @@
 #!/usr/bin/env nix
 #! nix shell --inputs-from .. nixpkgs#nushell --command nu --no-config-file
 
+use bundle.nu copy-bundle
 use main-build.nu find-main-artifact
 
 def main []: nothing -> nothing {
@@ -96,8 +97,10 @@ def part-of [path: string]: nothing -> string {
 
 def zip-size [app: path]: nothing -> int {
     let directory = mktemp --directory
+    let bundle = $directory | path join Patchbay.app
     let zip = $directory | path join Patchbay-macos-arm64.zip
-    ^/usr/bin/ditto -c -k --keepParent $app $zip
+    copy-bundle $app $bundle
+    ^/usr/bin/ditto -c -k --sequesterRsrc --keepParent $bundle $zip
     let bytes = ls $zip | get 0.size | into int
     rm --recursive $directory
     $bytes
