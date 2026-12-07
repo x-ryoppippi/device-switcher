@@ -4,6 +4,7 @@
 use std/assert
 use ../homebrew-tap.nu [cask stable-cask]
 
+const NIGHTLY = path self ../../packaging/homebrew/Casks/patchbay@nightly.rb
 const SHA = "5f327d066a481807aa537871dec4a401e834281d88ee585dcca4cc4040264826"
 
 def feed [version, sha256]: nothing -> record {
@@ -46,7 +47,7 @@ def main [] {
 
     let nightly = cask nightly "912be04539fb0590f9feaa7fa2a4ee0af5ebfafd"
     assert equal $nightly.path "Casks/patchbay@nightly.rb"
-    assert ($nightly.content | str starts-with 'cask "patchbay@nightly" do')
+    assert equal $nightly.content (open --raw $NIGHTLY)
     assert equal $nightly.message "chore(patchbay@nightly): sync with Patchbay 912be04"
 
     assert error { cask beta "v1.1.1" (feed "1.1.1" $SHA) }

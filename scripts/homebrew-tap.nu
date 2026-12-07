@@ -104,5 +104,6 @@ def main [
         }
         $download.stdout | from json
     }
-    publish $tap (cask $channel $ref $feed)
+    let tap_token = if "TAP_TOKEN" in $env { {GH_TOKEN: $env.TAP_TOKEN} } else { {} }
+    with-env $tap_token { publish $tap (cask $channel $ref $feed) }
 }

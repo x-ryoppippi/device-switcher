@@ -147,7 +147,8 @@ jobs:
 
       - name: Update the Homebrew tap
         env:
-          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+          GH_TOKEN: ${{ github.token }}
+          TAP_TOKEN: ${{ steps.tap-token.outputs.token }}
           CHANNEL: ${{ inputs.channel }}
           REF: ${{ inputs.ref }}
         run: nix run --inputs-from . nixpkgs#just -- homebrew-tap "$CHANNEL" "$GITHUB_REPOSITORY" "$REF"
