@@ -158,8 +158,12 @@ impl Installed {
 }
 
 impl Staged {
-    pub fn swap(&self) -> std::io::Result<()> {
-        swap(&self.update, &self.installed)
+    pub fn swap(self) -> std::io::Result<()> {
+        let swapped = swap(&self.update, &self.installed);
+        if swapped.is_err() {
+            self.discard();
+        }
+        swapped
     }
 
     pub fn discard(self) {

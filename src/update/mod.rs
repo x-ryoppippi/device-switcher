@@ -166,10 +166,11 @@ impl Updater {
         let Some(staged) = self.take_staged() else {
             return Ok(false);
         };
+        let version = staged.version.clone();
         match staged.swap() {
             Ok(()) => Ok(true),
             Err(e) => {
-                let e = format!("couldn't install Patchbay {}: {e}", staged.version);
+                let e = format!("couldn't install Patchbay {version}: {e}");
                 self.shared.lock().staging = Staging::Empty;
                 self.shared.set_status(Status::Failed(e.clone()));
                 Err(e)
@@ -181,8 +182,9 @@ impl Updater {
         let Some(staged) = self.take_staged() else {
             return;
         };
+        let version = staged.version.clone();
         if let Err(e) = staged.swap() {
-            eprintln!("couldn't install Patchbay {} at quit: {e}", staged.version);
+            eprintln!("couldn't install Patchbay {version} at quit: {e}");
         }
     }
 
@@ -376,8 +378,10 @@ mod tests {
         let root = temporary("install-failed");
         let installed = root.join("Patchbay.app");
         bundle(&installed, "old");
+        let staging = root.join(".Patchbay-update-failed");
+        std::fs::create_dir_all(&staging).unwrap();
         let updater = staged_updater(Staged {
-            update: root.join("missing.app"),
+            update: staging.join("missing.app"),
             installed: installed.clone(),
             version: "next".into(),
         });
@@ -386,6 +390,7 @@ mod tests {
         assert_matches!(updater.shared.lock().staging, Staging::Empty);
         assert_matches!(updater.status(), Status::Failed(_));
         assert_eq!(marker(&installed), "old");
+        assert!(!staging.exists());
         std::fs::remove_dir_all(root).unwrap();
     }
 }
