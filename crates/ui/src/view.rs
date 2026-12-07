@@ -347,7 +347,13 @@ fn settings(picker: &Root, palette: &Palette) -> El {
             control
         }
     };
-    let divider = || el().h(1.0).mx(8.0).my(4.0).fill(palette.separator).a11y_hidden();
+    let divider = || {
+        el().h(1.0)
+            .mx(8.0)
+            .my(4.0)
+            .fill(palette.separator)
+            .a11y_hidden()
+    };
     let appearance = col()
         .key("settings-appearance")
         .w_full()
