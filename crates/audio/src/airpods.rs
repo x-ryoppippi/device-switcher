@@ -260,7 +260,10 @@ fn update_lease(lease: &mut Lease) -> Result<Status, String> {
                 lease.settled = false;
                 lease.high_rate_since = None;
             }
-            lease.volume = read_writable_audio(lease.headset.output_id)?;
+            let audio = read_writable_audio(lease.headset.output_id)?;
+            if current_profile(lease.headset.output_id)? != A2DP_PROFILE {
+                return Ok(Status::Stabilizing);
+            }
             if lease.guard.is_none() {
                 lease.guard = Some(ListenerToken::install(
                     lease.headset.output_id,
@@ -268,7 +271,13 @@ fn update_lease(lease: &mut Lease) -> Result<Status, String> {
                 )?);
             }
             if let Some(guard) = &lease.guard {
-                guard.state.reset(lease.volume);
+                if guard.state.commit_a2dp_audio(audio) {
+                    lease.volume = audio;
+                } else {
+                    return Ok(Status::Stabilizing);
+                }
+            } else {
+                lease.volume = audio;
             }
             lease.high_rate_since = None;
             Ok(Status::Armed)
@@ -582,44 +591,57 @@ fn restore_audio(device_id: AudioObjectId, saved: SavedAudio) -> Result<(), Stri
     Ok(())
 }
 
+#[derive(Default)]
+struct GuardInner {
+    started_at: Option<Instant>,
+    latest_a2dp: Option<SavedAudio>,
+}
+
 struct VolumeGuardState {
     uid: String,
     enabled: AtomicBool,
-    started_at: Mutex<Option<Instant>>,
-    latest_a2dp: Mutex<Option<SavedAudio>>,
+    inner: Mutex<GuardInner>,
 }
 
 impl VolumeGuardState {
     fn mark_stereo_hfp(&self) {
-        if let Ok(mut started_at) = self.started_at.lock() {
-            started_at.get_or_insert_with(Instant::now);
+        if let Ok(mut inner) = self.inner.lock() {
+            inner.started_at.get_or_insert_with(Instant::now);
         }
     }
 
-    fn reset(&self, current: SavedAudio) {
-        if let Ok(mut started_at) = self.started_at.lock() {
-            *started_at = None;
-        }
-        if let Ok(mut latest) = self.latest_a2dp.lock() {
-            *latest = Some(current);
+    fn commit_a2dp_audio(&self, current: SavedAudio) -> bool {
+        if let Ok(mut inner) = self.inner.lock() {
+            if inner.started_at.is_some() {
+                return false;
+            }
+            inner.latest_a2dp = Some(current);
+            true
+        } else {
+            false
         }
     }
 
     fn record_a2dp_audio(&self, audio: SavedAudio) {
-        if let Ok(mut latest) = self.latest_a2dp.lock() {
-            *latest = Some(audio);
+        if let Ok(mut inner) = self.inner.lock()
+            && inner.started_at.is_none()
+        {
+            inner.latest_a2dp = Some(audio);
         }
     }
 
     fn take_a2dp_audio(&self) -> Option<SavedAudio> {
-        self.latest_a2dp.lock().ok().and_then(|mut latest| latest.take())
+        self.inner
+            .lock()
+            .ok()
+            .and_then(|mut inner| inner.latest_a2dp.take())
     }
 
     fn elapsed(&self) -> Option<Duration> {
-        self.started_at
+        self.inner
             .lock()
             .ok()
-            .and_then(|started_at| started_at.map(|started_at| started_at.elapsed()))
+            .and_then(|inner| inner.started_at.map(|started_at| started_at.elapsed()))
     }
 }
 
@@ -633,8 +655,7 @@ impl ListenerToken {
         let state = Arc::new(VolumeGuardState {
             uid: uid.to_owned(),
             enabled: AtomicBool::new(true),
-            started_at: Mutex::new(None),
-            latest_a2dp: Mutex::new(None),
+            inner: Mutex::new(GuardInner::default()),
         });
         let callback_state = state.clone();
         let mut addresses = vec![address(CURRENT_PROFILE, GLOBAL, MAIN)];
@@ -654,7 +675,9 @@ impl ListenerToken {
             }
             match current_profile(device_id).ok() {
                 Some(A2DP_PROFILE) => {
-                    if let Ok(audio) = read_writable_audio(device_id) {
+                    if let Ok(audio) = read_writable_audio(device_id)
+                        && current_profile(device_id).ok() == Some(A2DP_PROFILE)
+                    {
                         callback_state.record_a2dp_audio(audio);
                     }
                 }
@@ -829,8 +852,7 @@ mod tests {
         let state = VolumeGuardState {
             uid: "airpods".to_owned(),
             enabled: AtomicBool::new(true),
-            started_at: Mutex::new(None),
-            latest_a2dp: Mutex::new(None),
+            inner: Mutex::new(GuardInner::default()),
         };
         let initial = SavedAudio {
             volume: VolumeSnapshot::Main(0.4),
@@ -840,8 +862,13 @@ mod tests {
             volume: VolumeSnapshot::Main(0.0),
             muted: Some(true),
         };
-        state.reset(initial);
+        assert!(state.commit_a2dp_audio(initial));
         state.record_a2dp_audio(lowered);
+        state.mark_stereo_hfp();
+        assert!(!state.commit_a2dp_audio(SavedAudio {
+            volume: VolumeSnapshot::Main(0.0),
+            muted: Some(false),
+        }));
         assert_eq!(state.take_a2dp_audio(), Some(lowered));
         assert_eq!(state.take_a2dp_audio(), None);
 
