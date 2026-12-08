@@ -351,11 +351,56 @@ impl MacPlatform {
                 slot.volume_writes_pending = slot.volume_writes_pending.saturating_add(1);
             }
         } else {
-            self.audio.problem = Some(set_volume(&device, value).err());
-            if self.audio.problem.as_ref().is_some_and(Option::is_some) {
+            let write_result = set_volume(&device, value);
+            self.audio.problem = Some(write_result.as_ref().err().cloned());
+            if write_result.is_err() {
                 self.audio.slots[control_index(direction)].controls.volume = original;
+            } else {
+                let current_muted = self.audio.slots[control_index(direction)].controls.muted;
+                if let Some(target_muted) = external_mute_sync_target(
+                    direction,
+                    self.native_controls(&device).muted,
+                    current_muted,
+                    value,
+                ) {
+                    self.enqueue_external_mute(direction, device, target_muted, current_muted);
+                }
             }
             self.update_controls();
+        }
+    }
+
+    fn enqueue_external_mute(
+        &mut self,
+        direction: Direction,
+        device: Device,
+        next: bool,
+        original: Control<bool>,
+    ) {
+        let handle = self.handle.clone();
+        let identity = (device.id, device.uid.clone());
+        let slot = &mut self.audio.slots[control_index(direction)];
+        slot.mute_revision.fetch_add(1, Ordering::Relaxed);
+        slot.controls.muted = Control::Known(next);
+        let writer = slot
+            .external_writer
+            .get_or_insert_with(|| start_external_writer(handle, device, identity));
+        if writer
+            .send(ExternalWrite::Mute {
+                muted: next,
+                original,
+            })
+            .is_err()
+        {
+            slot.external_writer = None;
+            slot.controls.muted = if slot.external_muted.is_available() {
+                slot.external_muted
+            } else {
+                original
+            };
+            self.audio.problem = Some(Some("External control writer stopped unexpectedly".to_owned()));
+        } else {
+            slot.mute_writes_pending = slot.mute_writes_pending.saturating_add(1);
         }
     }
 
@@ -367,32 +412,7 @@ impl MacPlatform {
         let next = !muted.value().unwrap_or(false);
         if let Some(device) = self.audio.devices[control_index(direction)].clone() {
             if direction == Direction::Output && !self.native_controls(&device).muted.is_available() {
-                let handle = self.handle.clone();
-                let identity = (device.id, device.uid.clone());
-                let slot = &mut self.audio.slots[control_index(direction)];
-                slot.mute_revision.fetch_add(1, Ordering::Relaxed);
-                slot.controls.muted = Control::Known(next);
-                let writer = slot
-                    .external_writer
-                    .get_or_insert_with(|| start_external_writer(handle, device, identity));
-                if writer
-                    .send(ExternalWrite::Mute {
-                        muted: next,
-                        original: muted,
-                    })
-                    .is_err()
-                {
-                    slot.external_writer = None;
-                    slot.controls.muted = if slot.external_muted.is_available() {
-                        slot.external_muted
-                    } else {
-                        muted
-                    };
-                    self.audio.problem =
-                        Some(Some("External control writer stopped unexpectedly".to_owned()));
-                } else {
-                    slot.mute_writes_pending = slot.mute_writes_pending.saturating_add(1);
-                }
+                self.enqueue_external_mute(direction, device, next, muted);
             } else {
                 self.audio.problem = Some(set_muted(&device, next).err());
             }
@@ -443,6 +463,19 @@ fn needs_volume_write(direction: Direction, controls: Controls, value: f32) -> b
     controls.volume != Control::Known(value) || mute_sync_needed
 }
 
+fn external_mute_sync_target(
+    direction: Direction,
+    native_muted: Control<bool>,
+    current_muted: Control<bool>,
+    value: f32,
+) -> Option<bool> {
+    if direction != Direction::Output || native_muted.is_available() || !current_muted.is_available() {
+        return None;
+    }
+    let target = value == 0.0;
+    (current_muted != Control::Known(target)).then_some(target)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -485,5 +518,39 @@ mod tests {
         assert!(needs_volume_write(Direction::Output, half_muted, 0.5));
         assert!(!needs_volume_write(Direction::Output, half_unmuted, 0.5));
         assert!(!needs_volume_write(Direction::Input, zero_unmuted, 0.0));
+    }
+
+    #[test]
+    fn native_volume_with_external_mute_syncs_ddc_mute_only_when_needed() {
+        assert_eq!(
+            external_mute_sync_target(Direction::Output, Control::Unavailable, Control::Known(true), 0.5),
+            Some(false)
+        );
+        assert_eq!(
+            external_mute_sync_target(
+                Direction::Output,
+                Control::Unavailable,
+                Control::Known(false),
+                0.0
+            ),
+            Some(true)
+        );
+        assert_eq!(
+            external_mute_sync_target(
+                Direction::Output,
+                Control::Unavailable,
+                Control::Known(false),
+                0.5
+            ),
+            None
+        );
+        assert_eq!(
+            external_mute_sync_target(Direction::Output, Control::Known(true), Control::Known(true), 0.5),
+            None
+        );
+        assert_eq!(
+            external_mute_sync_target(Direction::Input, Control::Unavailable, Control::Known(true), 0.5),
+            None
+        );
     }
 }

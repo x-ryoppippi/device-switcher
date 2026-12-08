@@ -459,16 +459,30 @@ fn sync_output_mute(device: &Device, value: f32) -> Result<(), String> {
     let Some(target) = target_output_mute(device.direction, value) else {
         return Ok(());
     };
-    let address = property_address(PROPERTY_MUTE, device.direction.scope());
-    if property_is_settable(device.id, &address) != Ok(true) {
-        return Ok(());
-    }
-    let current = get_property::<u32>(device.id, PROPERTY_MUTE, device.direction.scope())
-        .ok()
-        .map(|muted| muted != 0);
-    if should_update_mute(current, target) {
-        let muted = u32::from(target);
-        set_property_value(device.id, &address, &muted)?;
+    let scope = device.direction.scope();
+    let main = property_address(PROPERTY_MUTE, scope);
+    let elements: &[AudioObjectPropertyElement] =
+        if has_property(device.id, &main) && property_is_settable(device.id, &main) == Ok(true) {
+            &[ELEMENT_MAIN]
+        } else {
+            &[1, 2]
+        };
+    for &element in elements {
+        let address = AudioObjectPropertyAddress {
+            mSelector: PROPERTY_MUTE,
+            mScope: scope,
+            mElement: element,
+        };
+        if !has_property(device.id, &address) || property_is_settable(device.id, &address) != Ok(true) {
+            continue;
+        }
+        let current = read_property::<u32>(device.id, &address)
+            .ok()
+            .map(|muted| muted != 0);
+        if should_update_mute(current, target) {
+            let muted = u32::from(target);
+            set_property_value(device.id, &address, &muted)?;
+        }
     }
     Ok(())
 }

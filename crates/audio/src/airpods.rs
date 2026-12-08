@@ -123,9 +123,11 @@ impl StereoHfp {
             })
         });
         if lease_mismatch {
-            let released = release_lease(self.lease.as_mut().unwrap(), true)?;
-            if !released {
-                return waiting_for_idle(&self.lease.as_ref().unwrap().headset);
+            if self.lease.as_ref().is_some_and(|lease| lease.owned) {
+                let released = release_lease(self.lease.as_mut().unwrap(), true)?;
+                if !released {
+                    return waiting_for_idle(&self.lease.as_ref().unwrap().headset);
+                }
             }
             self.lease = None;
         }
@@ -141,18 +143,17 @@ impl StereoHfp {
         match current_profile(candidate.output_id)? {
             STEREO_HFP_PROFILE => {
                 if is_high_stereo(candidate.output_id)? {
-                    if let Ok(volume) = read_writable_volume(candidate.output_id) {
-                        self.lease = Some(Lease {
-                            headset: candidate,
-                            volume,
-                            guard: None,
-                            high_rate_since: None,
-                            active: true,
-                            settled: true,
-                            owned: false,
-                            release_volume: None,
-                        });
-                    }
+                    let volume = read_writable_volume(candidate.output_id)?;
+                    self.lease = Some(Lease {
+                        headset: candidate,
+                        volume,
+                        guard: None,
+                        high_rate_since: None,
+                        active: true,
+                        settled: true,
+                        owned: false,
+                        release_volume: None,
+                    });
                     return Ok(Status::Active);
                 }
                 return Ok(Status::Unavailable);
@@ -540,7 +541,7 @@ fn restore_volume(device_id: AudioObjectId, volume: VolumeSnapshot) -> Result<()
     if volume.main_level() == 0.0 {
         let mute_address = address(MUTE, OUTPUT, MAIN);
         if has_property(device_id, &mute_address) && is_settable(device_id, &mute_address).unwrap_or(false) {
-            let _ = set_property(device_id, &mute_address, &1u32);
+            set_property(device_id, &mute_address, &1u32)?;
         }
     }
     Ok(())
