@@ -459,9 +459,10 @@ fn mute_target_elements(main_settable: bool) -> &'static [AudioObjectPropertyEle
     if main_settable { &[ELEMENT_MAIN] } else { &[1, 2] }
 }
 
-pub(crate) fn sync_output_mute_value(device_id: AudioObjectId, target: bool) -> Result<(), String> {
+pub(crate) fn sync_output_mute_value(device_id: AudioObjectId, target: bool) -> Result<bool, String> {
     let main = property_address(PROPERTY_MUTE, SCOPE_OUTPUT);
     let main_settable = has_property(device_id, &main) && property_is_settable(device_id, &main) == Ok(true);
+    let mut found = false;
     for &element in mute_target_elements(main_settable) {
         let address = AudioObjectPropertyAddress {
             mSelector: PROPERTY_MUTE,
@@ -471,6 +472,7 @@ pub(crate) fn sync_output_mute_value(device_id: AudioObjectId, target: bool) -> 
         if !has_property(device_id, &address) || property_is_settable(device_id, &address) != Ok(true) {
             continue;
         }
+        found = true;
         let current = read_property::<u32>(device_id, &address)
             .ok()
             .map(|muted| muted != 0);
@@ -479,14 +481,23 @@ pub(crate) fn sync_output_mute_value(device_id: AudioObjectId, target: bool) -> 
             set_property_value(device_id, &address, &muted)?;
         }
     }
-    Ok(())
+    Ok(found)
+}
+
+pub fn sync_native_output_mute(device: &Device, value: f32) -> Result<bool, String> {
+    let Some(target) = target_output_mute(device.direction, value) else {
+        return Ok(false);
+    };
+    ensure_current_device(device)?;
+    sync_output_mute_value(device.id, target)
 }
 
 fn sync_output_mute(device: &Device, value: f32) -> Result<(), String> {
     let Some(target) = target_output_mute(device.direction, value) else {
         return Ok(());
     };
-    sync_output_mute_value(device.id, target)
+    sync_output_mute_value(device.id, target)?;
+    Ok(())
 }
 
 pub fn set_muted(

@@ -1,6 +1,6 @@
 use patchbay_audio::device_is_current;
 use patchbay_display as display;
-use patchbay_types::{Control, Controls, Device, Direction, display::Display};
+use patchbay_types::{Controls, Device, Direction, display::Display};
 
 pub fn set_volume(device: &Device, value: f32) -> Result<(), String> {
     patchbay_audio::set_volume(device, value, || {
@@ -11,16 +11,10 @@ pub fn set_volume(device: &Device, value: f32) -> Result<(), String> {
 }
 
 fn sync_output_mute(device: &Device, display: &Display, value: f32) -> Result<(), String> {
-    let target = value == 0.0;
-    match patchbay_audio::native_controls(device).muted {
-        Control::Known(current) => {
-            if current != target {
-                patchbay_audio::set_muted(device, target, || Ok(()))?;
-            }
-            Ok(())
-        }
-        _ => display::sync_mute(display, target),
+    if patchbay_audio::sync_native_output_mute(device, value)? {
+        return Ok(());
     }
+    display::sync_mute(display, value == 0.0)
 }
 
 pub fn set_muted(device: &Device, muted: bool) -> Result<(), String> {
