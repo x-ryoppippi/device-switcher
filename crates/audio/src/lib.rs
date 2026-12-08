@@ -134,7 +134,13 @@ pub fn watch_controls(
     let scope = device.direction.scope();
     let mut addresses = Vec::new();
     if available.volume.value().is_some() {
-        addresses.push(property_address(PROPERTY_VOLUME_SCALAR, scope));
+        for element in writable_volume_elements(device.id, scope) {
+            addresses.push(AudioObjectPropertyAddress {
+                mSelector: PROPERTY_VOLUME_SCALAR,
+                mScope: scope,
+                mElement: element,
+            });
+        }
     }
     if available.muted.value().is_some() {
         for element in writable_mute_elements(device.id, scope) {
@@ -321,11 +327,27 @@ pub fn native_controls(device: &Device) -> Controls {
     }
 
     let scope = device.direction.scope();
-    let volume_address = property_address(PROPERTY_VOLUME_SCALAR, scope);
-    let volume = get_property::<f32>(device.id, PROPERTY_VOLUME_SCALAR, scope)
-        .ok()
-        .filter(|volume| volume.is_finite() && (0.0..=1.0).contains(volume))
-        .filter(|_| property_is_settable(device.id, &volume_address).unwrap_or(false));
+    let volume_elements = writable_volume_elements(device.id, scope);
+    let volume = (!volume_elements.is_empty())
+        .then(|| {
+            volume_elements
+                .into_iter()
+                .map(|element| {
+                    read_property::<f32>(
+                        device.id,
+                        &AudioObjectPropertyAddress {
+                            mSelector: PROPERTY_VOLUME_SCALAR,
+                            mScope: scope,
+                            mElement: element,
+                        },
+                    )
+                    .ok()
+                    .filter(|volume| volume.is_finite() && (0.0..=1.0).contains(volume))
+                })
+                .collect::<Option<Vec<f32>>>()
+                .and_then(|values| average_volume(&values))
+        })
+        .flatten();
 
     let mute_elements = writable_mute_elements(device.id, scope);
     let muted = (!mute_elements.is_empty())
@@ -455,16 +477,55 @@ pub fn set_volume(
     }
     ensure_current_device(device)?;
 
-    let address = property_address(PROPERTY_VOLUME_SCALAR, device.direction.scope());
-    match property_is_settable(device.id, &address) {
-        Ok(true) => {
+    let scope = device.direction.scope();
+    let elements = writable_volume_elements(device.id, scope);
+    if !elements.is_empty() {
+        for element in elements {
+            let address = AudioObjectPropertyAddress {
+                mSelector: PROPERTY_VOLUME_SCALAR,
+                mScope: scope,
+                mElement: element,
+            };
             set_property_value(device.id, &address, &value)?;
-            sync_output_mute(device, value)
         }
-        Ok(false) | Err(_) if device.direction == Direction::Output => fallback(),
-        Ok(false) => Err(format!("{} volume control cannot be changed", device.name)),
-        Err(error) => Err(error),
+        return sync_output_mute(device, value);
     }
+    if device.direction == Direction::Output {
+        fallback()
+    } else {
+        Err(format!("{} volume control cannot be changed", device.name))
+    }
+}
+
+fn average_volume(values: &[f32]) -> Option<f32> {
+    if values.is_empty() {
+        return None;
+    }
+    Some((values.iter().copied().sum::<f32>() / values.len() as f32).clamp(0.0, 1.0))
+}
+
+fn writable_volume_elements(
+    device_id: AudioObjectId,
+    scope: AudioObjectPropertyScope,
+) -> Vec<AudioObjectPropertyElement> {
+    let main = property_address(PROPERTY_VOLUME_SCALAR, scope);
+    if has_property(device_id, &main) && property_is_settable(device_id, &main) == Ok(true) {
+        return vec![ELEMENT_MAIN];
+    }
+    if scope != SCOPE_OUTPUT {
+        return Vec::new();
+    }
+    [1, 2]
+        .into_iter()
+        .filter(|&element| {
+            let address = AudioObjectPropertyAddress {
+                mSelector: PROPERTY_VOLUME_SCALAR,
+                mScope: scope,
+                mElement: element,
+            };
+            has_property(device_id, &address) && property_is_settable(device_id, &address) == Ok(true)
+        })
+        .collect()
 }
 
 fn target_output_mute(direction: Direction, value: f32) -> Option<bool> {
@@ -851,6 +912,9 @@ fn output_volume_syncs_mute_at_zero_and_unmutes_above_zero() {
     assert!(should_update_mute(None, true));
     assert_eq!(mute_target_elements(true), &[ELEMENT_MAIN]);
     assert_eq!(mute_target_elements(false), &[1, 2]);
+    assert_eq!(average_volume(&[]), None);
+    assert_eq!(average_volume(&[0.5]), Some(0.5));
+    assert_eq!(average_volume(&[0.4, 0.6]), Some(0.5));
 }
 
 fn property_address(
