@@ -437,11 +437,40 @@ pub fn set_volume(
 
     let address = property_address(PROPERTY_VOLUME_SCALAR, device.direction.scope());
     match property_is_settable(device.id, &address) {
-        Ok(true) => set_property_value(device.id, &address, &value),
+        Ok(true) => {
+            set_property_value(device.id, &address, &value)?;
+            sync_output_mute(device, value)
+        }
         Ok(false) | Err(_) if device.direction == Direction::Output => fallback(),
         Ok(false) => Err(format!("{} volume control cannot be changed", device.name)),
         Err(error) => Err(error),
     }
+}
+
+fn target_output_mute(direction: Direction, value: f32) -> Option<bool> {
+    (direction == Direction::Output).then_some(value == 0.0)
+}
+
+fn should_update_mute(current: Option<bool>, target: bool) -> bool {
+    current != Some(target)
+}
+
+fn sync_output_mute(device: &Device, value: f32) -> Result<(), String> {
+    let Some(target) = target_output_mute(device.direction, value) else {
+        return Ok(());
+    };
+    let address = property_address(PROPERTY_MUTE, device.direction.scope());
+    if property_is_settable(device.id, &address) != Ok(true) {
+        return Ok(());
+    }
+    let current = get_property::<u32>(device.id, PROPERTY_MUTE, device.direction.scope())
+        .ok()
+        .map(|muted| muted != 0);
+    if should_update_mute(current, target) {
+        let muted = u32::from(target);
+        set_property_value(device.id, &address, &muted)?;
+    }
+    Ok(())
 }
 
 pub fn set_muted(
@@ -495,6 +524,10 @@ fn ensure_current_device(device: &Device) -> Result<(), String> {
     } else {
         Err(format!("{} device is no longer available", device.name))
     }
+}
+
+fn has_property(object_id: AudioObjectId, address: &AudioObjectPropertyAddress) -> bool {
+    unsafe { AudioObjectHasProperty(object_id, address.into()) }
 }
 
 fn property_is_settable(
@@ -698,6 +731,22 @@ fn audio_names_are_decoded_as_unicode() {
     for name in ["Ryo’s AirPods", ""] {
         assert_eq!(CFString::from_str(name).to_string(), name);
     }
+}
+
+#[cfg(test)]
+#[test]
+fn output_volume_syncs_mute_at_zero_and_unmutes_above_zero() {
+    assert_eq!(target_output_mute(Direction::Output, 0.0), Some(true));
+    assert_eq!(target_output_mute(Direction::Output, 0.01), Some(false));
+    assert_eq!(target_output_mute(Direction::Output, 1.0), Some(false));
+    assert_eq!(target_output_mute(Direction::Input, 0.0), None);
+    assert_eq!(target_output_mute(Direction::Input, 0.5), None);
+
+    assert!(should_update_mute(Some(false), true));
+    assert!(!should_update_mute(Some(true), true));
+    assert!(should_update_mute(Some(true), false));
+    assert!(!should_update_mute(Some(false), false));
+    assert!(should_update_mute(None, true));
 }
 
 fn property_address(

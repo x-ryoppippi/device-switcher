@@ -297,14 +297,14 @@ impl MacPlatform {
 
     fn set_volume(&mut self, direction: Direction, value: f32) {
         let value = value.clamp(0.0, 1.0);
-        let current = self.audio.slots[control_index(direction)].controls.volume;
-        if !current.is_available() || !value.is_finite() || current == Control::Known(value) {
+        let controls = self.audio.slots[control_index(direction)].controls;
+        if !needs_volume_write(direction, controls, value) {
             return;
         }
         let slot = &mut self.audio.slots[control_index(direction)];
         slot.volume_revision.fetch_add(1, Ordering::Relaxed);
         slot.controls.volume = Control::Known(value);
-        self.commit_volume(direction, value, current);
+        self.commit_volume(direction, value, controls.volume);
     }
 
     fn drag_volume(&mut self, direction: Direction, value: f32) {
@@ -431,6 +431,15 @@ impl ControlSlot {
     }
 }
 
+fn needs_volume_write(direction: Direction, controls: Controls, value: f32) -> bool {
+    if !controls.volume.is_available() || !value.is_finite() {
+        return false;
+    }
+    let mute_sync_needed = direction == Direction::Output
+        && matches!(controls.muted, Control::Known(muted) if muted != (value == 0.0));
+    controls.volume != Control::Known(value) || mute_sync_needed
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -447,5 +456,31 @@ mod tests {
         slot.requested_volume = None;
         assert!(slot.hardware_volume(true, 1, "display", Some(0.3), Some(false)));
         assert_eq!(slot.controls.volume, Control::Known(0.3));
+    }
+
+    #[test]
+    fn volume_write_syncs_output_mute_even_at_the_same_level() {
+        let zero_unmuted = Controls {
+            volume: Control::Known(0.0),
+            muted: Control::Known(false),
+        };
+        let zero_muted = Controls {
+            volume: Control::Known(0.0),
+            muted: Control::Known(true),
+        };
+        let half_muted = Controls {
+            volume: Control::Known(0.5),
+            muted: Control::Known(true),
+        };
+        let half_unmuted = Controls {
+            volume: Control::Known(0.5),
+            muted: Control::Known(false),
+        };
+
+        assert!(needs_volume_write(Direction::Output, zero_unmuted, 0.0));
+        assert!(!needs_volume_write(Direction::Output, zero_muted, 0.0));
+        assert!(needs_volume_write(Direction::Output, half_muted, 0.5));
+        assert!(!needs_volume_write(Direction::Output, half_unmuted, 0.5));
+        assert!(!needs_volume_write(Direction::Input, zero_unmuted, 0.0));
     }
 }
