@@ -137,7 +137,11 @@ impl StereoHfp {
         };
 
         if let Some(lease) = self.lease.as_mut() {
-            return update_lease(lease);
+            if !lease.owned && current_profile(lease.headset.output_id)? != STEREO_HFP_PROFILE {
+                self.lease = None;
+            } else {
+                return update_lease(lease);
+            }
         }
 
         match current_profile(candidate.output_id)? {
