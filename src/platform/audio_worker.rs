@@ -185,6 +185,9 @@ impl MacPlatform {
                         slot.volume_writes_pending = slot.volume_writes_pending.saturating_sub(1);
                         if result.is_ok() {
                             slot.external_volume = Control::Known(value);
+                            if slot.external_muted.is_available() {
+                                slot.external_muted = Control::Known(value == 0.0);
+                            }
                         } else if !slot.external_volume.is_available() {
                             slot.external_volume = original;
                         }

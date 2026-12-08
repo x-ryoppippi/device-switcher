@@ -96,6 +96,7 @@ struct Lease {
     high_rate_since: Option<Instant>,
     active: bool,
     settled: bool,
+    owned: bool,
     release_volume: Option<VolumeSnapshot>,
 }
 
@@ -148,6 +149,7 @@ impl StereoHfp {
                             high_rate_since: None,
                             active: true,
                             settled: true,
+                            owned: false,
                             release_volume: None,
                         });
                     }
@@ -184,6 +186,7 @@ impl StereoHfp {
             high_rate_since: None,
             active: false,
             settled: false,
+            owned: true,
             release_volume: None,
         });
         Ok(Status::Armed)
@@ -210,10 +213,16 @@ impl Default for StereoHfp {
 
 impl Drop for StereoHfp {
     fn drop(&mut self) {
-        if let Some(mut lease) = self.lease.take() {
+        if let Some(mut lease) = self.lease.take()
+            && should_release_on_drop(lease.owned)
+        {
             let _ = release_lease(&mut lease, false);
         }
     }
+}
+
+fn should_release_on_drop(owned: bool) -> bool {
+    owned
 }
 
 fn update_lease(lease: &mut Lease) -> Result<Status, String> {
@@ -724,5 +733,29 @@ mod tests {
         let main = VolumeSnapshot::Main(0.25);
         assert_eq!(main.main_level(), 0.25);
         assert_eq!(main.stereo_levels(), (0.25, 0.25));
+    }
+
+    #[test]
+    fn dropping_an_adopted_lease_leaves_the_active_session_intact() {
+        assert!(!should_release_on_drop(false));
+        assert!(should_release_on_drop(true));
+
+        let adopted = StereoHfp {
+            lease: Some(Lease {
+                headset: Headset {
+                    output_id: 0,
+                    input_id: 0,
+                    uid: "adopted".to_owned(),
+                },
+                volume: VolumeSnapshot::Main(0.5),
+                guard: None,
+                high_rate_since: None,
+                active: true,
+                settled: true,
+                owned: false,
+                release_volume: None,
+            }),
+        };
+        drop(adopted);
     }
 }
