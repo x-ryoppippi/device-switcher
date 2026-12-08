@@ -143,6 +143,8 @@ impl MacPlatform {
                     slot.controls.volume = volume;
                 }
                 if !native.muted.is_available()
+                    && !slot.volume_previewing
+                    && slot.volume_writes_pending == 0
                     && slot.mute_writes_pending == 0
                     && slot.mute_revision.load(Ordering::Relaxed) == mute_revision_snapshot
                 {
@@ -193,7 +195,8 @@ impl MacPlatform {
                         }
                         if let Some(next) = slot.requested_volume.take() {
                             let previous = slot.external_volume;
-                            self.commit_volume(Direction::Output, next, previous);
+                            let previous_muted = slot.external_muted;
+                            self.commit_volume(Direction::Output, next, previous, previous_muted);
                         } else {
                             if result.is_err() {
                                 slot.controls.volume = slot.external_volume;
@@ -248,7 +251,10 @@ impl MacPlatform {
                 let native = audio::native_controls(device);
                 let local_volume = (slot.volume_previewing || slot.volume_writes_pending > 0)
                     .then_some(slot.controls.volume);
-                let local_muted = (slot.mute_writes_pending > 0).then_some(slot.controls.muted);
+                let local_muted = (slot.mute_writes_pending > 0
+                    || (direction == Direction::Output
+                        && (slot.volume_previewing || slot.volume_writes_pending > 0)))
+                    .then_some(slot.controls.muted);
                 slot.controls = native;
                 if let Some(local_volume) = local_volume {
                     slot.controls.volume = local_volume;
@@ -307,7 +313,11 @@ impl MacPlatform {
         let slot = &mut self.audio.slots[control_index(direction)];
         slot.volume_revision.fetch_add(1, Ordering::Relaxed);
         slot.controls.volume = Control::Known(value);
-        self.commit_volume(direction, value, controls.volume);
+        if direction == Direction::Output && slot.controls.muted.is_available() {
+            slot.mute_revision.fetch_add(1, Ordering::Relaxed);
+            slot.controls.muted = Control::Known(value == 0.0);
+        }
+        self.commit_volume(direction, value, controls.volume, controls.muted);
     }
 
     fn drag_volume(&mut self, direction: Direction, value: f32) {
@@ -322,7 +332,13 @@ impl MacPlatform {
         self.set_volume(direction, value);
     }
 
-    fn commit_volume(&mut self, direction: Direction, value: f32, original: Control<f32>) {
+    fn commit_volume(
+        &mut self,
+        direction: Direction,
+        value: f32,
+        original: Control<f32>,
+        original_muted: Control<bool>,
+    ) {
         let Some(device) = self.audio.devices[control_index(direction)].clone() else {
             return;
         };
@@ -346,6 +362,11 @@ impl MacPlatform {
                 } else {
                     original
                 };
+                slot.controls.muted = if slot.external_muted.is_available() {
+                    slot.external_muted
+                } else {
+                    original_muted
+                };
                 self.audio.problem = Some(Some("Output volume control stopped responding".to_owned()));
             } else {
                 slot.volume_writes_pending = slot.volume_writes_pending.saturating_add(1);
@@ -354,17 +375,16 @@ impl MacPlatform {
             let write_result = set_volume(&device, value);
             self.audio.problem = Some(write_result.as_ref().err().cloned());
             if write_result.is_err() {
-                self.audio.slots[control_index(direction)].controls.volume = original;
-            } else {
-                let current_muted = self.audio.slots[control_index(direction)].controls.muted;
-                if let Some(target_muted) = external_mute_sync_target(
-                    direction,
-                    self.native_controls(&device).muted,
-                    current_muted,
-                    value,
-                ) {
-                    self.enqueue_external_mute(direction, device, target_muted, current_muted);
-                }
+                let slot = &mut self.audio.slots[control_index(direction)];
+                slot.controls.volume = original;
+                slot.controls.muted = original_muted;
+            } else if let Some(target_muted) = external_mute_sync_target(
+                direction,
+                self.native_controls(&device).muted,
+                original_muted,
+                value,
+            ) {
+                self.enqueue_external_mute(direction, device, target_muted, original_muted);
             }
             self.update_controls();
         }
@@ -396,11 +416,11 @@ impl MacPlatform {
     }
 
     fn toggle_mute(&mut self, direction: Direction) {
-        let muted = self.audio.slots[control_index(direction)].controls.muted;
-        if !muted.is_available() {
+        let slot = &self.audio.slots[control_index(direction)];
+        let Some(next) = next_toggle_mute(slot.controls, direction, slot.requested_volume) else {
             return;
-        }
-        let next = !muted.value().unwrap_or(false);
+        };
+        let muted = slot.controls.muted;
         if let Some(device) = self.audio.devices[control_index(direction)].clone() {
             let native = self.native_controls(&device);
             if mute_uses_external_writer(direction, native) {
@@ -500,6 +520,17 @@ fn external_mute_sync_target(
 
 fn mute_uses_external_writer(direction: Direction, native: Controls) -> bool {
     direction == Direction::Output && (!native.muted.is_available() || !native.volume.is_available())
+}
+
+fn next_toggle_mute(controls: Controls, direction: Direction, pending_volume: Option<f32>) -> Option<bool> {
+    if !controls.muted.is_available() {
+        return None;
+    }
+    let effective_muted = match pending_volume {
+        Some(value) if direction == Direction::Output => value == 0.0,
+        _ => controls.muted.value().unwrap_or(false),
+    };
+    Some(!effective_muted)
 }
 
 #[cfg(test)]
@@ -636,5 +667,23 @@ mod tests {
         ));
         assert!(mute_uses_external_writer(Direction::Output, ddc_both));
         assert!(!mute_uses_external_writer(Direction::Input, ddc_both));
+    }
+
+    #[test]
+    fn toggle_mute_accounts_for_pending_zero_volume_write() {
+        let unmuted = Controls {
+            volume: Control::Known(0.0),
+            muted: Control::Known(false),
+        };
+        assert_eq!(
+            next_toggle_mute(unmuted, Direction::Output, Some(0.0)),
+            Some(false)
+        );
+        assert_eq!(
+            next_toggle_mute(unmuted, Direction::Output, Some(0.5)),
+            Some(true)
+        );
+        assert_eq!(next_toggle_mute(unmuted, Direction::Output, None), Some(true));
+        assert_eq!(next_toggle_mute(unmuted, Direction::Input, Some(0.0)), Some(true));
     }
 }
