@@ -185,7 +185,7 @@ impl MacPlatform {
                         slot.volume_writes_pending = slot.volume_writes_pending.saturating_sub(1);
                         if result.is_ok() {
                             slot.external_volume = Control::Known(value);
-                            if slot.external_muted.is_available() {
+                            if slot.external_muted.is_available() && slot.mute_writes_pending == 0 {
                                 slot.external_muted = Control::Known(value == 0.0);
                             }
                         } else if !slot.external_volume.is_available() {
@@ -380,18 +380,11 @@ impl MacPlatform {
         let handle = self.handle.clone();
         let identity = (device.id, device.uid.clone());
         let slot = &mut self.audio.slots[control_index(direction)];
-        slot.mute_revision.fetch_add(1, Ordering::Relaxed);
-        slot.controls.muted = Control::Known(next);
         let writer = slot
             .external_writer
-            .get_or_insert_with(|| start_external_writer(handle, device, identity));
-        if writer
-            .send(ExternalWrite::Mute {
-                muted: next,
-                original,
-            })
-            .is_err()
-        {
+            .get_or_insert_with(|| start_external_writer(handle, device, identity))
+            .clone();
+        if slot.queue_external_mute(&writer, next, original).is_err() {
             slot.external_writer = None;
             slot.controls.muted = if slot.external_muted.is_available() {
                 slot.external_muted
@@ -399,8 +392,6 @@ impl MacPlatform {
                 original
             };
             self.audio.problem = Some(Some("External control writer stopped unexpectedly".to_owned()));
-        } else {
-            slot.mute_writes_pending = slot.mute_writes_pending.saturating_add(1);
         }
     }
 
@@ -422,6 +413,36 @@ impl MacPlatform {
 }
 
 impl ControlSlot {
+    fn queue_external_mute(
+        &mut self,
+        writer: &Sender<ExternalWrite>,
+        next: bool,
+        original: Control<bool>,
+    ) -> Result<(), ()> {
+        if let Some(value) = self.requested_volume.take() {
+            let volume_original = self.external_volume;
+            writer
+                .send(ExternalWrite::Volume {
+                    value,
+                    original: volume_original,
+                })
+                .map_err(|_| {
+                    self.requested_volume = Some(value);
+                })?;
+            self.volume_writes_pending = self.volume_writes_pending.saturating_add(1);
+        }
+        self.mute_revision.fetch_add(1, Ordering::Relaxed);
+        self.controls.muted = Control::Known(next);
+        writer
+            .send(ExternalWrite::Mute {
+                muted: next,
+                original,
+            })
+            .map_err(|_| ())?;
+        self.mute_writes_pending = self.mute_writes_pending.saturating_add(1);
+        Ok(())
+    }
+
     fn hardware_volume(
         &mut self,
         shown: bool,
@@ -552,5 +573,34 @@ mod tests {
             external_mute_sync_target(Direction::Input, Control::Unavailable, Control::Known(true), 0.5),
             None
         );
+    }
+
+    #[test]
+    fn external_mute_flushes_coalesced_volume_before_sending_mute() {
+        let (sender, receiver) = std::sync::mpsc::channel();
+        let mut slot = ControlSlot {
+            device: Some((1, "display".into())),
+            external_volume: Control::Known(0.3),
+            volume_writes_pending: 1,
+            requested_volume: Some(0.6),
+            ..ControlSlot::default()
+        };
+
+        slot.queue_external_mute(&sender, true, Control::Known(false))
+            .unwrap();
+
+        assert_eq!(slot.requested_volume, None);
+        assert_eq!(slot.volume_writes_pending, 2);
+        assert_eq!(slot.mute_writes_pending, 1);
+        assert_eq!(slot.controls.muted, Control::Known(true));
+
+        let queued: Vec<_> = receiver.try_iter().collect();
+        assert!(matches!(
+            queued.as_slice(),
+            [
+                ExternalWrite::Volume { value, .. },
+                ExternalWrite::Mute { muted: true, .. }
+            ] if (*value - 0.6).abs() < f32::EPSILON
+        ));
     }
 }
