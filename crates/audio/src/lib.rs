@@ -470,8 +470,18 @@ pub fn set_volume(
     let scope = device.direction.scope();
     let addresses = writable_volume_addresses(device.id, scope);
     if !addresses.is_empty() {
+        let mut written = Vec::with_capacity(addresses.len());
         for address in addresses {
-            set_property_value(device.id, &address, &value)?;
+            let previous = read_property::<f32>(device.id, &address).ok();
+            if let Err(error) = set_property_value(device.id, &address, &value) {
+                for (prev_address, prev_value) in written.into_iter().rev() {
+                    if let Some(prev_value) = prev_value {
+                        let _ = set_property_value(device.id, &prev_address, &prev_value);
+                    }
+                }
+                return Err(error);
+            }
+            written.push((address, previous));
         }
         return sync_output_mute(device, value);
     }

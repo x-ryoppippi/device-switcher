@@ -260,6 +260,7 @@ fn update_lease(lease: &mut Lease) -> Result<Status, String> {
                 lease.settled = false;
                 lease.high_rate_since = None;
             }
+            let generation = lease.guard.as_ref().map(|guard| guard.state.hfp_generation());
             let audio = read_writable_audio(lease.headset.output_id)?;
             if current_profile(lease.headset.output_id)? != A2DP_PROFILE {
                 return Ok(Status::Stabilizing);
@@ -271,7 +272,8 @@ fn update_lease(lease: &mut Lease) -> Result<Status, String> {
                 )?);
             }
             if let Some(guard) = &lease.guard {
-                if guard.state.commit_a2dp_audio(audio) {
+                let expected = generation.unwrap_or(0);
+                if guard.state.commit_a2dp_audio(expected, audio) {
                     lease.volume = audio;
                 } else {
                     return Ok(Status::Stabilizing);
@@ -495,10 +497,10 @@ fn volume_element_settable(device_id: AudioObjectId, element: Element) -> bool {
 }
 
 fn volume_elements(device_id: AudioObjectId) -> Option<&'static [Element]> {
-    if volume_element_settable(device_id, 1) && volume_element_settable(device_id, 2) {
-        Some(&[1, 2])
-    } else if volume_element_settable(device_id, MAIN) {
+    if volume_element_settable(device_id, MAIN) {
         Some(&[MAIN])
+    } else if volume_element_settable(device_id, 1) && volume_element_settable(device_id, 2) {
+        Some(&[1, 2])
     } else {
         None
     }
@@ -594,6 +596,7 @@ fn restore_audio(device_id: AudioObjectId, saved: SavedAudio) -> Result<(), Stri
 #[derive(Default)]
 struct GuardInner {
     started_at: Option<Instant>,
+    hfp_generation: u64,
     latest_a2dp: Option<SavedAudio>,
 }
 
@@ -604,17 +607,23 @@ struct VolumeGuardState {
 }
 
 impl VolumeGuardState {
+    fn hfp_generation(&self) -> u64 {
+        self.inner.lock().map(|inner| inner.hfp_generation).unwrap_or(0)
+    }
+
     fn mark_stereo_hfp(&self) {
         if let Ok(mut inner) = self.inner.lock() {
+            inner.hfp_generation = inner.hfp_generation.wrapping_add(1);
             inner.started_at.get_or_insert_with(Instant::now);
         }
     }
 
-    fn commit_a2dp_audio(&self, current: SavedAudio) -> bool {
+    fn commit_a2dp_audio(&self, expected_generation: u64, current: SavedAudio) -> bool {
         if let Ok(mut inner) = self.inner.lock() {
-            if inner.started_at.is_some() {
+            if inner.hfp_generation != expected_generation {
                 return false;
             }
+            inner.started_at = None;
             inner.latest_a2dp = Some(current);
             true
         } else {
@@ -862,15 +871,22 @@ mod tests {
             volume: VolumeSnapshot::Main(0.0),
             muted: Some(true),
         };
-        assert!(state.commit_a2dp_audio(initial));
+        let gen0 = state.hfp_generation();
+        assert!(state.commit_a2dp_audio(gen0, initial));
         state.record_a2dp_audio(lowered);
         state.mark_stereo_hfp();
-        assert!(!state.commit_a2dp_audio(SavedAudio {
-            volume: VolumeSnapshot::Main(0.0),
-            muted: Some(false),
-        }));
+        assert!(!state.commit_a2dp_audio(
+            gen0,
+            SavedAudio {
+                volume: VolumeSnapshot::Main(0.0),
+                muted: Some(false),
+            }
+        ));
         assert_eq!(state.take_a2dp_audio(), Some(lowered));
         assert_eq!(state.take_a2dp_audio(), None);
+        let gen1 = state.hfp_generation();
+        assert!(state.commit_a2dp_audio(gen1, initial));
+        assert!(state.elapsed().is_none());
 
         assert_eq!(lowered.restored_mute(), Some(true));
         assert_eq!(
