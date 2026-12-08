@@ -183,16 +183,7 @@ impl MacPlatform {
                 let slot = &mut self.audio.slots[control_index(Direction::Output)];
                 match request {
                     ExternalWrite::Volume { value, original } => {
-                        slot.volume_revision.fetch_add(1, Ordering::Relaxed);
-                        slot.volume_writes_pending = slot.volume_writes_pending.saturating_sub(1);
-                        if result.is_ok() {
-                            slot.external_volume = Control::Known(value);
-                            if slot.external_muted.is_available() {
-                                slot.external_muted = Control::Known(value == 0.0);
-                            }
-                        } else if !slot.external_volume.is_available() {
-                            slot.external_volume = original;
-                        }
+                        slot.finish_external_volume(value, original, result.is_ok());
                         if let Some(next) = slot.requested_volume.take() {
                             let previous = slot.external_volume;
                             let previous_muted = slot.external_muted;
@@ -426,6 +417,20 @@ impl MacPlatform {
 }
 
 impl ControlSlot {
+    fn finish_external_volume(&mut self, value: f32, original: Control<f32>, ok: bool) {
+        self.volume_revision.fetch_add(1, Ordering::Relaxed);
+        self.mute_revision.fetch_add(1, Ordering::Relaxed);
+        self.volume_writes_pending = self.volume_writes_pending.saturating_sub(1);
+        if ok {
+            self.external_volume = Control::Known(value);
+            if self.external_muted.is_available() {
+                self.external_muted = Control::Known(value == 0.0);
+            }
+        } else if !self.external_volume.is_available() {
+            self.external_volume = original;
+        }
+    }
+
     fn finish_external_mute(&mut self, muted: bool, original: Control<bool>, ok: bool) -> bool {
         self.mute_revision.fetch_add(1, Ordering::Relaxed);
         self.mute_writes_pending = self.mute_writes_pending.saturating_sub(1);
@@ -728,5 +733,21 @@ mod tests {
         slot.mute_writes_pending = 1;
         assert!(slot.finish_external_mute(true, Control::Known(true), false));
         assert_eq!(slot.controls.muted, Control::Known(false));
+    }
+
+    #[test]
+    fn external_volume_completion_advances_mute_revision_to_reject_stale_polls() {
+        let mut slot = ControlSlot {
+            external_muted: Control::Known(true),
+            volume_writes_pending: 1,
+            ..ControlSlot::default()
+        };
+        let poll_mute_revision = slot.mute_revision.load(Ordering::Relaxed);
+
+        slot.finish_external_volume(0.5, Control::Known(0.0), true);
+
+        assert_eq!(slot.external_volume, Control::Known(0.5));
+        assert_eq!(slot.external_muted, Control::Known(false));
+        assert_ne!(slot.mute_revision.load(Ordering::Relaxed), poll_mute_revision);
     }
 }
