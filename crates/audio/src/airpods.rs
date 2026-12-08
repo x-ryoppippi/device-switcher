@@ -32,10 +32,11 @@ use std::time::{Duration, Instant};
 use super::{
     AudioObjectId, AudioObjectPropertyAddress, AudioObjectPropertyElement as Element,
     AudioObjectPropertyScope as Scope, AudioObjectPropertySelector as Selector, ELEMENT_MAIN as MAIN,
-    PROPERTY_DEFAULT_OUTPUT as DEFAULT_OUTPUT, PROPERTY_DEVICES as DEVICES, PROPERTY_MUTE as MUTE,
-    PROPERTY_STREAMS as DEVICE_STREAMS, PROPERTY_UID as DEVICE_UID, PROPERTY_VOLUME_SCALAR as VOLUME_SCALAR,
-    SCOPE_GLOBAL as GLOBAL, SCOPE_INPUT as INPUT, SCOPE_OUTPUT as OUTPUT, SYSTEM_OBJECT, Watcher, get_array,
-    get_cf_string, get_cf_string_with_error, get_property, has_property, property_is_settable as is_settable,
+    PROPERTY_DEFAULT_INPUT as DEFAULT_INPUT, PROPERTY_DEFAULT_OUTPUT as DEFAULT_OUTPUT,
+    PROPERTY_DEVICES as DEVICES, PROPERTY_MUTE as MUTE, PROPERTY_STREAMS as DEVICE_STREAMS,
+    PROPERTY_UID as DEVICE_UID, PROPERTY_VOLUME_SCALAR as VOLUME_SCALAR, SCOPE_GLOBAL as GLOBAL,
+    SCOPE_INPUT as INPUT, SCOPE_OUTPUT as OUTPUT, SYSTEM_OBJECT, Watcher, get_array, get_cf_string,
+    get_cf_string_with_error, get_property, has_property, property_is_settable as is_settable,
     read_output_mute_value, read_property, set_property_value as set_property, sync_output_mute_value,
     watch_properties,
 };
@@ -446,12 +447,25 @@ fn find_default_headset() -> Result<Option<Headset>, String> {
     let Some(input_id) = paired_input_device(output_id, &output_uid)? else {
         return Ok(None);
     };
+    let default_input = get_property::<u32>(SYSTEM_OBJECT, DEFAULT_INPUT, GLOBAL).ok();
+    let mic_running = is_running(input_id).unwrap_or(false);
+    if !headset_mic_selected_or_running(input_id, default_input, mic_running) {
+        return Ok(None);
+    }
 
     Ok(Some(Headset {
         output_id,
         input_id,
         uid: output_uid,
     }))
+}
+
+fn headset_mic_selected_or_running(
+    input_id: AudioObjectId,
+    default_input: Option<AudioObjectId>,
+    mic_running: bool,
+) -> bool {
+    default_input == Some(input_id) || mic_running
 }
 
 fn paired_input_device(output_id: AudioObjectId, output_uid: &str) -> Result<Option<AudioObjectId>, String> {
@@ -906,5 +920,13 @@ mod tests {
             Some(true)
         );
         assert_eq!(initial.restored_mute(), Some(false));
+    }
+
+    #[test]
+    fn stereo_hfp_only_targets_headset_when_its_mic_is_default_or_running() {
+        assert!(!headset_mic_selected_or_running(138, Some(99), false));
+        assert!(!headset_mic_selected_or_running(138, None, false));
+        assert!(headset_mic_selected_or_running(138, Some(138), false));
+        assert!(headset_mic_selected_or_running(138, Some(99), true));
     }
 }
