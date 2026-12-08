@@ -187,7 +187,7 @@ impl MacPlatform {
                         slot.volume_writes_pending = slot.volume_writes_pending.saturating_sub(1);
                         if result.is_ok() {
                             slot.external_volume = Control::Known(value);
-                            if slot.external_muted.is_available() && slot.mute_writes_pending == 0 {
+                            if slot.external_muted.is_available() {
                                 slot.external_muted = Control::Known(value == 0.0);
                             }
                         } else if !slot.external_volume.is_available() {
@@ -722,5 +722,11 @@ mod tests {
         slot.mute_writes_pending = 1;
         assert!(slot.finish_external_mute(true, Control::Known(false), true));
         assert_eq!(slot.controls.muted, Control::Known(true));
+
+        slot.external_muted = Control::Known(false);
+        slot.controls.muted = Control::Known(true);
+        slot.mute_writes_pending = 1;
+        assert!(slot.finish_external_mute(true, Control::Known(true), false));
+        assert_eq!(slot.controls.muted, Control::Known(false));
     }
 }
