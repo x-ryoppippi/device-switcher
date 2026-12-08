@@ -402,7 +402,8 @@ impl MacPlatform {
         }
         let next = !muted.value().unwrap_or(false);
         if let Some(device) = self.audio.devices[control_index(direction)].clone() {
-            if direction == Direction::Output && !self.native_controls(&device).muted.is_available() {
+            let native = self.native_controls(&device);
+            if mute_uses_external_writer(direction, native) {
                 self.enqueue_external_mute(direction, device, next, muted);
             } else {
                 self.audio.problem = Some(set_muted(&device, next).err());
@@ -495,6 +496,10 @@ fn external_mute_sync_target(
     }
     let target = value == 0.0;
     (current_muted != Control::Known(target)).then_some(target)
+}
+
+fn mute_uses_external_writer(direction: Direction, native: Controls) -> bool {
+    direction == Direction::Output && (!native.muted.is_available() || !native.volume.is_available())
 }
 
 #[cfg(test)]
@@ -602,5 +607,34 @@ mod tests {
                 ExternalWrite::Mute { muted: true, .. }
             ] if (*value - 0.6).abs() < f32::EPSILON
         ));
+    }
+
+    #[test]
+    fn mute_uses_external_writer_whenever_output_volume_or_mute_is_external() {
+        let native_both = Controls {
+            volume: Control::Known(0.5),
+            muted: Control::Known(false),
+        };
+        let ddc_volume_native_mute = Controls {
+            volume: Control::Unavailable,
+            muted: Control::Known(false),
+        };
+        let native_volume_ddc_mute = Controls {
+            volume: Control::Known(0.5),
+            muted: Control::Unavailable,
+        };
+        let ddc_both = Controls::default();
+
+        assert!(!mute_uses_external_writer(Direction::Output, native_both));
+        assert!(mute_uses_external_writer(
+            Direction::Output,
+            ddc_volume_native_mute
+        ));
+        assert!(mute_uses_external_writer(
+            Direction::Output,
+            native_volume_ddc_mute
+        ));
+        assert!(mute_uses_external_writer(Direction::Output, ddc_both));
+        assert!(!mute_uses_external_writer(Direction::Input, ddc_both));
     }
 }
