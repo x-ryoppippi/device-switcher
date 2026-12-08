@@ -205,15 +205,7 @@ impl MacPlatform {
                         }
                     }
                     ExternalWrite::Mute { muted, original } => {
-                        slot.mute_revision.fetch_add(1, Ordering::Relaxed);
-                        slot.mute_writes_pending = slot.mute_writes_pending.saturating_sub(1);
-                        if result.is_ok() {
-                            slot.external_muted = Control::Known(muted);
-                        } else if !slot.external_muted.is_available() {
-                            slot.external_muted = original;
-                        }
-                        if slot.mute_writes_pending == 0 {
-                            slot.controls.muted = slot.external_muted;
+                        if slot.finish_external_mute(muted, original, result.is_ok()) {
                             self.audio.problem = Some(result.err());
                         }
                     }
@@ -434,6 +426,24 @@ impl MacPlatform {
 }
 
 impl ControlSlot {
+    fn finish_external_mute(&mut self, muted: bool, original: Control<bool>, ok: bool) -> bool {
+        self.mute_revision.fetch_add(1, Ordering::Relaxed);
+        self.mute_writes_pending = self.mute_writes_pending.saturating_sub(1);
+        if ok {
+            self.external_muted = Control::Known(muted);
+        } else if !self.external_muted.is_available() {
+            self.external_muted = original;
+        }
+        if self.mute_writes_pending == 0 {
+            if !self.volume_previewing && self.volume_writes_pending == 0 {
+                self.controls.muted = self.external_muted;
+            }
+            true
+        } else {
+            false
+        }
+    }
+
     fn queue_external_mute(
         &mut self,
         writer: &Sender<ExternalWrite>,
@@ -685,5 +695,32 @@ mod tests {
         );
         assert_eq!(next_toggle_mute(unmuted, Direction::Output, None), Some(true));
         assert_eq!(next_toggle_mute(unmuted, Direction::Input, Some(0.0)), Some(true));
+    }
+
+    #[test]
+    fn older_mute_completion_does_not_overwrite_mute_owned_by_pending_volume() {
+        let mut slot = ControlSlot {
+            controls: Controls {
+                volume: Control::Known(0.5),
+                muted: Control::Known(false),
+            },
+            external_muted: Control::Known(false),
+            volume_writes_pending: 1,
+            mute_writes_pending: 1,
+            ..ControlSlot::default()
+        };
+
+        assert!(slot.finish_external_mute(true, Control::Known(false), true));
+        assert_eq!(slot.external_muted, Control::Known(true));
+        assert_eq!(slot.controls.muted, Control::Known(false));
+        assert_eq!(
+            next_toggle_mute(slot.controls, Direction::Output, None),
+            Some(true)
+        );
+
+        slot.volume_writes_pending = 0;
+        slot.mute_writes_pending = 1;
+        assert!(slot.finish_external_mute(true, Control::Known(false), true));
+        assert_eq!(slot.controls.muted, Control::Known(true));
     }
 }
