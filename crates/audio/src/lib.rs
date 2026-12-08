@@ -505,6 +505,29 @@ fn writable_mute_elements(
         .collect()
 }
 
+pub(crate) fn read_output_mute_value(device_id: AudioObjectId) -> Option<bool> {
+    let elements = writable_mute_elements(device_id, SCOPE_OUTPUT);
+    if elements.is_empty() {
+        return None;
+    }
+    elements
+        .into_iter()
+        .map(|element| {
+            read_property::<u32>(
+                device_id,
+                &AudioObjectPropertyAddress {
+                    mSelector: PROPERTY_MUTE,
+                    mScope: SCOPE_OUTPUT,
+                    mElement: element,
+                },
+            )
+            .ok()
+            .map(|muted| muted != 0)
+        })
+        .collect::<Option<Vec<bool>>>()
+        .map(|values| values.into_iter().all(|muted| muted))
+}
+
 pub(crate) fn sync_output_mute_value(device_id: AudioObjectId, target: bool) -> Result<bool, String> {
     let elements = writable_mute_elements(device_id, SCOPE_OUTPUT);
     if elements.is_empty() {
