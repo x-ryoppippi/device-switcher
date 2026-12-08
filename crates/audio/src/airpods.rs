@@ -154,6 +154,21 @@ impl StereoHfp {
             return Ok(Status::Unavailable);
         };
 
+        let default_input = get_property::<u32>(SYSTEM_OBJECT, DEFAULT_INPUT, GLOBAL).ok();
+        let mic_running = is_running(candidate.input_id).unwrap_or(false);
+        if !headset_mic_selected_or_running(candidate.input_id, default_input, mic_running) {
+            if let Some(lease) = self.lease.as_mut() {
+                if lease.owned {
+                    let released = release_lease(lease, true)?;
+                    if !released {
+                        return waiting_for_idle(&lease.headset);
+                    }
+                }
+                self.lease = None;
+            }
+            return Ok(Status::Armed);
+        }
+
         if let Some(lease) = self.lease.as_mut() {
             if !lease.owned && current_profile(lease.headset.output_id)? != STEREO_HFP_PROFILE {
                 self.lease = None;
@@ -447,11 +462,6 @@ fn find_default_headset() -> Result<Option<Headset>, String> {
     let Some(input_id) = paired_input_device(output_id, &output_uid)? else {
         return Ok(None);
     };
-    let default_input = get_property::<u32>(SYSTEM_OBJECT, DEFAULT_INPUT, GLOBAL).ok();
-    let mic_running = is_running(input_id).unwrap_or(false);
-    if !headset_mic_selected_or_running(input_id, default_input, mic_running) {
-        return Ok(None);
-    }
 
     Ok(Some(Headset {
         output_id,
