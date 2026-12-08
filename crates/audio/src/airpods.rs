@@ -32,11 +32,11 @@ use std::time::{Duration, Instant};
 use super::{
     AudioObjectId, AudioObjectPropertyAddress, AudioObjectPropertyElement as Element,
     AudioObjectPropertyScope as Scope, AudioObjectPropertySelector as Selector, ELEMENT_MAIN as MAIN,
-    PROPERTY_DEFAULT_OUTPUT as DEFAULT_OUTPUT, PROPERTY_DEVICES as DEVICES, PROPERTY_MUTE as MUTE,
+    PROPERTY_DEFAULT_OUTPUT as DEFAULT_OUTPUT, PROPERTY_DEVICES as DEVICES,
     PROPERTY_STREAMS as DEVICE_STREAMS, PROPERTY_UID as DEVICE_UID, PROPERTY_VOLUME_SCALAR as VOLUME_SCALAR,
     SCOPE_GLOBAL as GLOBAL, SCOPE_INPUT as INPUT, SCOPE_OUTPUT as OUTPUT, SYSTEM_OBJECT, Watcher, get_array,
     get_cf_string, get_cf_string_with_error, get_property, has_property, property_is_settable as is_settable,
-    read_property, set_property_value as set_property, watch_properties,
+    read_property, set_property_value as set_property, sync_output_mute_value, watch_properties,
 };
 
 use super::{
@@ -543,10 +543,7 @@ fn restore_volume(device_id: AudioObjectId, volume: VolumeSnapshot) -> Result<()
         _ => return Err("AirPods volume is not writable".to_owned()),
     }
     if volume.main_level() == 0.0 {
-        let mute_address = address(MUTE, OUTPUT, MAIN);
-        if has_property(device_id, &mute_address) && is_settable(device_id, &mute_address).unwrap_or(false) {
-            set_property(device_id, &mute_address, &1u32)?;
-        }
+        sync_output_mute_value(device_id, true)?;
     }
     Ok(())
 }

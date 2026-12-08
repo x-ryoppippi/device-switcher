@@ -455,36 +455,38 @@ fn should_update_mute(current: Option<bool>, target: bool) -> bool {
     current != Some(target)
 }
 
-fn sync_output_mute(device: &Device, value: f32) -> Result<(), String> {
-    let Some(target) = target_output_mute(device.direction, value) else {
-        return Ok(());
-    };
-    let scope = device.direction.scope();
-    let main = property_address(PROPERTY_MUTE, scope);
-    let elements: &[AudioObjectPropertyElement] =
-        if has_property(device.id, &main) && property_is_settable(device.id, &main) == Ok(true) {
-            &[ELEMENT_MAIN]
-        } else {
-            &[1, 2]
-        };
-    for &element in elements {
+fn mute_target_elements(main_settable: bool) -> &'static [AudioObjectPropertyElement] {
+    if main_settable { &[ELEMENT_MAIN] } else { &[1, 2] }
+}
+
+pub(crate) fn sync_output_mute_value(device_id: AudioObjectId, target: bool) -> Result<(), String> {
+    let main = property_address(PROPERTY_MUTE, SCOPE_OUTPUT);
+    let main_settable = has_property(device_id, &main) && property_is_settable(device_id, &main) == Ok(true);
+    for &element in mute_target_elements(main_settable) {
         let address = AudioObjectPropertyAddress {
             mSelector: PROPERTY_MUTE,
-            mScope: scope,
+            mScope: SCOPE_OUTPUT,
             mElement: element,
         };
-        if !has_property(device.id, &address) || property_is_settable(device.id, &address) != Ok(true) {
+        if !has_property(device_id, &address) || property_is_settable(device_id, &address) != Ok(true) {
             continue;
         }
-        let current = read_property::<u32>(device.id, &address)
+        let current = read_property::<u32>(device_id, &address)
             .ok()
             .map(|muted| muted != 0);
         if should_update_mute(current, target) {
             let muted = u32::from(target);
-            set_property_value(device.id, &address, &muted)?;
+            set_property_value(device_id, &address, &muted)?;
         }
     }
     Ok(())
+}
+
+fn sync_output_mute(device: &Device, value: f32) -> Result<(), String> {
+    let Some(target) = target_output_mute(device.direction, value) else {
+        return Ok(());
+    };
+    sync_output_mute_value(device.id, target)
 }
 
 pub fn set_muted(
@@ -761,6 +763,8 @@ fn output_volume_syncs_mute_at_zero_and_unmutes_above_zero() {
     assert!(should_update_mute(Some(true), false));
     assert!(!should_update_mute(Some(false), false));
     assert!(should_update_mute(None, true));
+    assert_eq!(mute_target_elements(true), &[ELEMENT_MAIN]);
+    assert_eq!(mute_target_elements(false), &[1, 2]);
 }
 
 fn property_address(
