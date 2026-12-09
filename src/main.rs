@@ -35,6 +35,13 @@ use rune::{
 
 const VERSION: &str = include_str!("../VERSION");
 const ID: &str = "com.ryoppippi.patchbay";
+const MOVE_TO_ACTIVE_SPACE: usize = 1 << 1;
+const STATIONARY: usize = 1 << 4;
+const IGNORES_CYCLE: usize = 1 << 6;
+const FULL_SCREEN_AUXILIARY: usize = 1 << 8;
+const CAN_JOIN_ALL_APPLICATIONS: usize = 1 << 18;
+const PICKER_COLLECTION_BEHAVIOR: usize =
+    MOVE_TO_ACTIVE_SPACE | STATIONARY | IGNORES_CYCLE | FULL_SCREEN_AUXILIARY | CAN_JOIN_ALL_APPLICATIONS;
 
 fn version_label() -> String {
     use objc2_foundation::{NSBundle, NSString};
@@ -93,6 +100,7 @@ fn main() {
         )
     })
     .windowless()
+    .release_gpu_when_closed()
     .tab_visits_controls(true)
     .fit_content_height()
     .on_modifiers(|p, mods, tx| {
@@ -107,7 +115,20 @@ fn main() {
         ui::open(picker, tx);
         true
     });
-    let picker_options = WindowOptions::launcher_panel().macos(|mac| mac.corner_radius(23.0));
+    let picker_options = WindowOptions {
+        visible: false,
+        borderless: true,
+        transparent: true,
+        resizable: false,
+        min_size: Some((0.0, 0.0)),
+        ..WindowOptions::default()
+    }
+    .macos(
+        MacWindowOptions::default()
+            .nonactivating_panel(true)
+            .corner_radius(23.0)
+            .collection_behavior(PICKER_COLLECTION_BEHAVIOR),
+    );
 
     if launch == launch::Mode::E2eWindow {
         let handle = picker.handle();
@@ -133,6 +154,7 @@ fn main() {
         activity_view::view,
     ))
     .windowless()
+    .release_gpu_when_closed()
     .fit_content_height();
     let popup_handle = popup.handle();
     let popup_options = WindowOptions {
@@ -317,5 +339,12 @@ mod tests {
         assert_eq!(label_for(Some("1.2.0-nightly.417+912be04")), "Nightly 912be04");
         assert_eq!(label_for(None), format!("Version {}", VERSION.trim()));
         assert_eq!(label_for(Some("")), format!("Version {}", VERSION.trim()));
+    }
+
+    #[test]
+    fn picker_collection_behavior_moves_to_active_space_without_joining_all_spaces() {
+        const CAN_JOIN_ALL_SPACES: usize = 1 << 0;
+        assert_eq!(PICKER_COLLECTION_BEHAVIOR & CAN_JOIN_ALL_SPACES, 0);
+        assert_ne!(PICKER_COLLECTION_BEHAVIOR & MOVE_TO_ACTIVE_SPACE, 0);
     }
 }
