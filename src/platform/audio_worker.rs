@@ -81,6 +81,9 @@ impl MacPlatform {
                 self.audio.shown = false;
                 for slot in &mut self.audio.slots {
                     slot.watcher = None;
+                    if slot.volume_writes_pending == 0 && slot.mute_writes_pending == 0 {
+                        slot.external_writer = None;
+                    }
                     if let Some(cancelled) = slot.external_cancelled.take() {
                         cancelled.store(true, Ordering::Relaxed);
                     }

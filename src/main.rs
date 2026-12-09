@@ -24,7 +24,7 @@ use std::{
     rc::Rc,
     sync::{
         Arc,
-        atomic::{AtomicBool, AtomicU8, Ordering},
+        atomic::{AtomicBool, Ordering},
     },
 };
 
@@ -78,6 +78,11 @@ fn configure(picker: Root) -> Root {
 
 fn main() {
     let launch = launch::mode(std::env::args().skip(1).collect());
+    if !matches!(launch, launch::Mode::Tooling(_)) && std::env::var_os("RUNE_LAUNCH_PLAIN").is_none() {
+        unsafe {
+            std::env::set_var("RUNE_LAUNCH_PLAIN", "1");
+        }
+    }
     let picker = App::new(AppSpec {
         on_key: Some(|p, event, tx| send(p, tx, Msg::Key(ui::input(event)))),
         poll: Some(|p, now, tx| send(p, tx, Msg::Tick(now))),
@@ -147,32 +152,6 @@ fn main() {
         return;
     }
 
-    let popup = App::new(AppSpec::new(
-        "Device Activity",
-        (activity_view::WIDTH, 59.0),
-        Popup::default,
-        activity_view::view,
-    ))
-    .windowless()
-    .release_gpu_when_closed()
-    .fit_content_height();
-    let popup_handle = popup.handle();
-    let popup_options = WindowOptions {
-        borderless: true,
-        transparent: true,
-        resizable: false,
-        visible: false,
-        click_through: true,
-        min_size: Some((0.0, 0.0)),
-        ..WindowOptions::default()
-    }
-    .macos(
-        MacWindowOptions::default()
-            .nonactivating_panel(true)
-            .corner_radius(16.0)
-            .level(25),
-    );
-
     if let launch::Mode::Tooling(args) = launch {
         if !rune::tooling::Args::parse_from(args.clone()).headless() {
             eprintln!("Expected a headless Rune command such as --tree FILE or --snap FILE");
@@ -188,14 +167,23 @@ fn main() {
                 })
         });
         let picker = picker.init(move || configure(Root::preview_with(accent, None)));
-        let popup = popup.init(Popup::preview);
+        let popup = App::new(AppSpec::new(
+            "Device Activity",
+            (activity_view::WIDTH, 59.0),
+            Popup::default,
+            activity_view::view,
+        ))
+        .windowless()
+        .release_gpu_when_closed()
+        .fit_content_height()
+        .init(Popup::preview);
         rune::run_windows_with_args(RunOptions::default(), args, |_| -> [AnyWindowSpec; 2] {
             [
                 WindowSpec::from_app("picker", picker)
                     .configured_options(picker_options)
                     .into(),
                 WindowSpec::from_app("activity", popup)
-                    .configured_options(popup_options)
+                    .configured_options(activity_monitor::popup_options())
                     .into(),
             ]
         });
@@ -216,12 +204,13 @@ fn main() {
     if let Ok(settings) = &settings {
         patchbay_display::load_audio_levels(settings.directory.join(settings::DDC_AUDIO));
     }
-    let alerts = Arc::new(AtomicU8::new(0));
+    let alerts = Arc::new(activity_monitor::Alerts::default());
+    let popup = Arc::new(activity_monitor::ActivityPopup::default());
     let services = Arc::new(platform::Services::default());
     let picker = picker.init({
         let handle = picker_handle.clone();
-        let popup = popup_handle.clone();
-        let alerts = alerts.clone();
+        let popup = Arc::clone(&popup);
+        let alerts = Arc::clone(&alerts);
         let services = services.clone();
         move || {
             let (file, priorities) = match settings {
@@ -245,7 +234,7 @@ fn main() {
     });
     let resources = Rc::new(RefCell::new(None));
     let runtime_resources = resources.clone();
-    rune::run_windows_with(RunOptions { accessory: true }, move |_| -> [AnyWindowSpec; 2] {
+    rune::run_windows_with(RunOptions { accessory: true }, move |_| {
         let tray = match install_tray(picker_handle.clone(), services.clone()) {
             Ok(tray) => Some(Arc::new(tray)),
             Err(error) => {
@@ -259,10 +248,9 @@ fn main() {
         picker_handle.update(|picker, tx| {
             send(picker, tx, Msg::TrayReady);
         });
-        let monitor =
-            activity_monitor::Monitor::start(alerts, tray.clone(), popup_handle, picker_handle.clone())
-                .inspect_err(|error| eprintln!("Audio activity monitor unavailable: {error}"))
-                .ok();
+        let monitor = activity_monitor::Monitor::start(alerts, tray.clone(), popup, picker_handle.clone())
+            .inspect_err(|error| eprintln!("Audio activity monitor unavailable: {error}"))
+            .ok();
         let media_keys = media_keys::MediaKeys::start(picker_handle.clone());
         let keys = media_keys.handle();
         let _ = services.keys.set(keys.clone());
@@ -289,14 +277,7 @@ fn main() {
         refresh();
         runtime_resources.replace(Some((monitor, watcher, lid_watcher, media_keys, tray)));
 
-        [
-            WindowSpec::from_app("picker", picker)
-                .configured_options(picker_options)
-                .into(),
-            WindowSpec::from_app("activity", popup)
-                .configured_options(popup_options)
-                .into(),
-        ]
+        [WindowSpec::from_app("picker", picker).configured_options(picker_options)]
     });
 }
 
@@ -342,7 +323,7 @@ mod tests {
     }
 
     #[test]
-    fn picker_collection_behavior_moves_to_active_space_without_joining_all_spaces() {
+    fn picker_collection_behavior_constant_moves_to_active_space_without_joining_all_spaces() {
         const CAN_JOIN_ALL_SPACES: usize = 1 << 0;
         assert_eq!(PICKER_COLLECTION_BEHAVIOR & CAN_JOIN_ALL_SPACES, 0);
         assert_ne!(PICKER_COLLECTION_BEHAVIOR & MOVE_TO_ACTIVE_SPACE, 0);
