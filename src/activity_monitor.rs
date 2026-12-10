@@ -171,16 +171,19 @@ impl Monitor {
                 let mut expires = None;
                 let mut audio_error = None;
                 let mut stereo = StereoHfp::new();
+                let mut stereo_active = false;
                 let mut previous_stereo_status = None;
 
                 while let Some(enabled) =
-                    worker_alerts.wait_next(expires.is_none() && previous_stereo_status.is_none())
+                    worker_alerts.wait_next(expires.is_none() && !stereo_active && previous.is_empty())
                 {
                     let stereo_enabled = enabled & STEREO_HFP != 0;
                     let output = stereo_enabled
                         .then(|| audio::default_device_id(Direction::Output).ok())
                         .flatten();
-                    let stereo_status = match stereo.update(stereo_enabled) {
+                    let stereo_update = stereo.update(stereo_enabled);
+                    stereo_active = !matches!(stereo_update, Ok(Status::Disabled));
+                    let stereo_status = match stereo_update {
                         Ok(Status::Disabled) => None,
                         Ok(status) => Some(status.label().to_owned()),
                         Err(error) => Some(error),
@@ -251,21 +254,25 @@ impl Drop for Monitor {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::sync::mpsc;
 
     #[test]
     fn alerts_unblock_waiting_worker_on_change_and_stop() {
         let alerts = Arc::new(Alerts::default());
         let worker_alerts = Arc::clone(&alerts);
+        let (tx, rx) = mpsc::channel();
         let handle = thread::spawn(move || {
             let first = worker_alerts.wait_next(true);
-            worker_alerts.set(0);
-            let second = worker_alerts.wait_next(true);
-            (first, second)
+            tx.send(first).unwrap();
+            let second = worker_alerts.wait_next(false);
+            tx.send(second).unwrap();
+            worker_alerts.wait_next(true)
         });
-        thread::sleep(Duration::from_millis(20));
         alerts.set(MIC_ALERT);
-        thread::sleep(Duration::from_millis(20));
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), Some(MIC_ALERT));
+        alerts.set(0);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(2)).unwrap(), Some(0));
         alerts.stop();
-        assert_eq!(handle.join().unwrap(), (Some(MIC_ALERT), None));
+        assert_eq!(handle.join().unwrap(), None);
     }
 }
