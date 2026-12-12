@@ -18,14 +18,11 @@ export def audio [context: record] {
     poll $context.out stereo-enabled {|reply| has-match $reply } find --app $context.bundle_id --role switch --name 'Stereo HFP' --exact --state checked --first | ignore
     evidence $context airpods-controls
 
-    click $context select-speakers $RADIO $SPEAKERS
-    poll $context.out selected-speakers {|reply| has-match $reply } find --app $context.bundle_id --role $RADIO --name $SPEAKERS --state focused --state 'checked=false' --exact --first | ignore
-    route $context airpods-after-selection $AIRPODS true
-    target $context stereo-after-selection switch 'Stereo HFP' | ignore
+    let speakers = target $context select-speakers-target $RADIO $SPEAKERS
+    action $context select-speakers --headed click $speakers
+    route $context speakers-after-click $SPEAKERS true
+    route $context airpods-after-click $AIRPODS false
     evidence $context selected-speakers
-
-    press $context manual-switch return
-    route $context speakers-after-return $SPEAKERS true
     press $context manual-external-switch f8
     route $context studio-external-default $STUDIO true
     press $context automatic-on cmd+t
