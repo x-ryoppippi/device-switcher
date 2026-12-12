@@ -16,6 +16,7 @@ def 'main run' [app: path, --out: path = 'target/e2e', --record] {
         picker displays $context
         picker shortcuts $context
         picker settings $context
+        picker tray $context
     }
     print 'Native picker and Settings scenarios passed'
 }

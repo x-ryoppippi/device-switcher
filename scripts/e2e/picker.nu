@@ -92,6 +92,12 @@ export def shortcuts [context: record] {
     absent $context hints-hidden-after-release '⌘− ⌘='
 }
 
+export def tray [context: record] {
+    target $context tray-initially-open button Displays | ignore
+    press $context tray-click-closes f1
+    poll $context.out tray-panel-closed {|reply| $reply.ok and (not (has-match $reply)) } find --app $context.bundle_id --role button --name Displays --exact --first | ignore
+}
+
 export def displays [context: record] {
     click $context open-displays button Displays
     let name = 'Editing Monitor resolution'

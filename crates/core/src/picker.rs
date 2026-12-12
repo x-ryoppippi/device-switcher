@@ -593,6 +593,7 @@ impl Model {
             Msg::MediaKeysReady => self.media_keys_ready(platform),
             Msg::Report(report) => return self.report(platform, report, tx),
             Msg::Open(click) => self.open_at(platform, tx, click),
+            Msg::TrayClick(click) => self.tray_click(platform, tx, click),
             Msg::Key(event) => return self.key(platform, &event, tx),
             Msg::ListKey(event) => return self.device_list_key(platform, &event, tx),
             Msg::KeyUp(event) => return self.fixture_key_up(platform, &event, tx),
@@ -699,6 +700,19 @@ impl Model {
     #[cfg(test)]
     fn open(&mut self, platform: &mut dyn Platform, tx: &mut Step<'_>) {
         self.open_at(platform, tx, None);
+    }
+
+    fn tray_click(
+        &mut self,
+        platform: &mut dyn Platform,
+        tx: &mut Step<'_>,
+        click: Option<patchbay_types::ClickPoint>,
+    ) {
+        if self.shown {
+            self.dismiss(platform);
+        } else {
+            self.open_at(platform, tx, click);
+        }
     }
 
     fn open_at(
@@ -1529,6 +1543,7 @@ impl Model {
                 self.update_devices(platform, devices);
             }
             ScriptAction::ToggleLid => self.update_lid(platform, !self.lid_closed),
+            ScriptAction::TrayClick => self.tray_click(platform, tx, None),
             ScriptAction::ToggleCommand => {
                 let held = self.show_shortcuts || self.shortcut_deadline.is_some();
                 self.modifiers(
@@ -1681,6 +1696,41 @@ mod tests {
         calls.borrow_mut().clear();
         picker.dispatch(Msg::Report(Report::Update(UpdateNotice::Ready)), Frame::default());
         assert_eq!(*calls.borrow(), ["install update"]);
+    }
+
+    #[test]
+    fn clicking_the_tray_icon_toggles_the_panel() {
+        let (mut picker, _) = recording_picker();
+        assert!(picker.shown);
+        picker.dispatch(Msg::TrayClick(None), Frame::default());
+        assert!(!picker.shown);
+        picker.dispatch(Msg::TrayClick(None), Frame::default());
+        assert!(picker.shown);
+    }
+
+    #[test]
+    fn a_tray_click_right_after_losing_focus_opens_the_panel() {
+        let (mut picker, _) = recording_picker();
+        picker.dispatch(Msg::Dismiss, Frame::default());
+        assert!(!picker.shown);
+        picker.dispatch(Msg::TrayClick(None), Frame::default());
+        assert!(picker.shown);
+    }
+
+    #[test]
+    fn the_fixture_tray_key_toggles_the_panel() {
+        let (mut picker, _) = recording_picker();
+        let tray_key = || {
+            Msg::Key(KeyInput {
+                key: Key::Function(1),
+                mods: Mods::default(),
+            })
+        };
+        assert!(picker.shown);
+        picker.dispatch(tray_key(), Frame::default());
+        assert!(!picker.shown);
+        picker.dispatch(tray_key(), Frame::default());
+        assert!(picker.shown);
     }
 
     #[test]
